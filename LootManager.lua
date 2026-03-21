@@ -115,14 +115,18 @@ function ObisLootAddon:StartLootRoll(itemLink)
         self.currentId.items[itemLink] = { count = count, gewinner = {}, rolls = {} }
     end
 
-    -- Broadcast ROLL_START so other clients auto-roll
-    self:BroadcastRollStart(itemLink)
-
     -- Post in raid chat
-    SendChatMessage("Gewürfelt wird für: " .. itemLink, "RAID")
+    if IsInRaid() then
+        SendChatMessage("Gewürfelt wird für: " .. itemLink, "RAID")
+    else
+        self:Print("Gewürfelt wird für: " .. itemLink)
+    end
 
     -- Register for roll messages
     self:RegisterEvent("CHAT_MSG_SYSTEM")
+
+    -- Broadcast ROLL_START so other clients auto-roll
+    self:BroadcastRollStart(itemLink)
 
     -- Auto-roll for loot master's own pre-selection
     self:ExecuteAutoRoll(itemLink)
