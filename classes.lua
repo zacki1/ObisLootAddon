@@ -63,3 +63,28 @@
 ---@class syncRequestPayload
 ---@field type "SYNC_REQUEST"
 ---@field raidId string
+
+---@class lootPoolEntry
+---@field rollIDs integer[]
+---@field count integer
+---@field preSelections {[string]: string}
+
+---@class lootPool: {[string]: lootPoolEntry}
+
+---@class preRollPayload
+---@field type "PRE_ROLL"
+---@field raidId string
+---@field itemLink string
+---@field playerGuid string
+---@field playerName string
+---@field selection string
+
+---@class rollStartPayload
+---@field type "ROLL_START"
+---@field raidId string
+---@field itemLink string
+
+---@class preRollSyncPayload
+---@field type "PRE_ROLL_SYNC"
+---@field raidId string
+---@field lootPool {[string]: {preSelections: {[string]: string}}}
