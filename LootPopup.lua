@@ -88,10 +88,12 @@ local function CreateItemRow(itemLink, poolEntry)
     group:SetFullWidth(true)
     group:SetLayout("Flow")
 
+    local isManager = ObisLootAddon:IsManager()
+
     -- Item icon and label
     local item = Item:CreateFromItemLink(itemLink)
     local itemText = AceGUI:Create("InteractiveLabel") --[[@as AceGUIInteractiveLabel]]
-    itemText:SetRelativeWidth(0.3)
+    itemText:SetRelativeWidth(0.25)
     itemText:SetImage(item:GetItemIcon() --[[@as number]])
     itemText:SetText(itemLink .. (poolEntry.count > 1 and " x" .. poolEntry.count or ""))
     itemText:SetCallback("OnEnter", function()
@@ -114,14 +116,25 @@ local function CreateItemRow(itemLink, poolEntry)
 
     -- Summary label
     local summary = AceGUI:Create("Label") --[[@as AceGUILabel]]
-    summary:SetRelativeWidth(0.15)
+    summary:SetRelativeWidth(isManager and 0.12 or 0.22)
     summary:SetText(BuildSummary(poolEntry.preSelections))
     group:AddChild(summary)
+
+    -- Roll starten button (manager only, always visible)
+    if isManager then
+        local rollBtn = AceGUI:Create("Button") --[[@as AceGUIButton]]
+        rollBtn:SetRelativeWidth(0.15)
+        rollBtn:SetText("Roll")
+        rollBtn:SetCallback("OnClick", function()
+            ObisLootAddon:StartLootRoll(itemLink)
+        end)
+        group:AddChild(rollBtn)
+    end
 
     -- Expand/collapse button
     local isExpanded = expandedItems[itemLink]
     local expandBtn = AceGUI:Create("Button") --[[@as AceGUIButton]]
-    expandBtn:SetRelativeWidth(0.05)
+    expandBtn:SetRelativeWidth(0.08)
     expandBtn:SetText(isExpanded and "▲" or "▼")
     expandBtn:SetCallback("OnClick", function()
         expandedItems[itemLink] = not expandedItems[itemLink]
@@ -131,17 +144,6 @@ local function CreateItemRow(itemLink, poolEntry)
 
     -- Expanded detail section
     if isExpanded then
-        -- Roll starten button (loot master / manager only)
-        if ObisLootAddon:IsManager() then
-            local rollBtn = AceGUI:Create("Button") --[[@as AceGUIButton]]
-            rollBtn:SetRelativeWidth(0.3)
-            rollBtn:SetText("Roll starten")
-            rollBtn:SetCallback("OnClick", function()
-                ObisLootAddon:StartLootRoll(itemLink)
-            end)
-            group:AddChild(rollBtn)
-        end
-
         -- Pre-selection detail list
         local detailText = BuildDetailText(poolEntry.preSelections)
         if detailText ~= "" then
