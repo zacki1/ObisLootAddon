@@ -42,21 +42,37 @@ local function GenerateRolls(rollMax)
     return rolls
 end
 
----Simulate a full loot scenario
+---Simulate a boss drop: adds items to the loot pool with dummy pre-selections
+---and opens the loot popup, mimicking what happens when START_LOOT_ROLL fires.
 function ObisLootAddon:DebugSimulateLoot()
     PrepareDummyPlayers()
-    local itemLink = DUMMY_ITEMS[math.random(1, #DUMMY_ITEMS)]
 
-    self.currentItem = itemLink
-    self.currentId.items[itemLink] = {
-        count = 1,
-        gewinner = {},
-        rolls = GenerateRolls(100),
-    }
+    -- Add dummy players to roster so GetPlayer can resolve them
+    for _, p in ipairs(DUMMY_PLAYERS) do
+        self.currentId.roster[p.guid] = p
+    end
 
-    table.sort(self.currentId.items[itemLink].rolls, Core.SortRolls)
-    self:UpdateRollDisplay()
-    self:Print("Debug: Simulierter Loot für " .. itemLink)
+    local selections = { "mainspec", "offspec", "transmog", "pass" }
+
+    -- Add 2-3 random items to the loot pool
+    local itemCount = math.random(2, 3)
+    for i = 1, itemCount do
+        local itemLink = DUMMY_ITEMS[((i - 1) % #DUMMY_ITEMS) + 1]
+        self.lootPool[itemLink] = {
+            rollIDs = { 90000 + i },
+            count = 1,
+            preSelections = {},
+        }
+
+        -- Give each dummy player a random pre-selection
+        for _, player in ipairs(DUMMY_PLAYERS) do
+            self.lootPool[itemLink].preSelections[player.guid] = selections[math.random(1, #selections)]
+        end
+
+        self:Print("Debug: Boss-Loot simuliert: " .. itemLink)
+    end
+
+    self:UpdateLootPopup()
 end
 
 ---Simulate a draw scenario (two players with same roll)
