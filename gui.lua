@@ -21,7 +21,9 @@ function ObisLootAddon:CreateItemList(id)
 	scroll:SetFullWidth(true)
 	scroll:SetFullHeight(true)
 	for itemLink, data in pairs(id.items) do
-		if #data.gewinner > 0 then
+		if type(itemLink) ~= "string" then
+			id.items[itemLink] = nil
+		elseif #data.gewinner > 0 then
 			for _, winner in pairs(data.gewinner) do
 				scroll:AddChild(self:CreateItemListItem(itemLink, winner))
 			end
