@@ -22,6 +22,10 @@ ObisLootAddon.currentItem = nil
 -- Archive for reroll data
 ObisLootAddon.rerollArchive = {}
 
+-- Loot pool: pre-roll selections per detected item (ephemeral, not persisted)
+---@type lootPool
+ObisLootAddon.lootPool = {}
+
 -- German locale roll pattern
 ObisLootAddon.ROLL_PATTERN = "(.+) würfelt. Ergebnis: (%d+) %(1%-(%d+)%)"
 
@@ -43,6 +47,7 @@ function ObisLootAddon:OnInitialize()
     if not ObisLootAddonDB.Ids then ObisLootAddonDB.Ids = {} end
     if not ObisLootAddonDB.MainRoster then ObisLootAddonDB.MainRoster = {} end
     if not ObisLootAddonDB.History then ObisLootAddonDB.History = {} end
+    if ObisLootAddonDB.isLootMaster == nil then ObisLootAddonDB.isLootMaster = false end
     self.currentId = ObisLootAddonDB.Ids[0] or self.currentId
     self:LoadMinimap()
     self:RegisterEvent("GROUP_ROSTER_UPDATE")
