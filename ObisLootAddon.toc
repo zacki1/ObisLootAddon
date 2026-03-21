@@ -27,9 +27,11 @@ Core.lua
 Events.lua
 TradeAssistant.lua
 Sync.lua
+LootManager.lua
 DebugMode.lua
 
 # UI (one file per window)
 gui.lua
 liverolls.lua
 MainRosterGUI.lua
+LootPopup.lua
