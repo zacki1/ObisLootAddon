@@ -105,6 +105,7 @@ function ObisLootAddon:START_LOOT_ROLL(_, rollID)
     if not itemLink then return end
     if not Core.IsLootRelevant(quality, 4) then return end
 
+    -- Track in currentId.items as before
     if not self.currentId.items[itemLink] then
         self.currentId.items[itemLink] = { count = 1, gewinner = {}, rolls = {} }
         self:Print("Boss-Loot erkannt: " .. itemLink)
@@ -112,6 +113,9 @@ function ObisLootAddon:START_LOOT_ROLL(_, rollID)
         self.currentId.items[itemLink].count = self.currentId.items[itemLink].count + 1
         self:Print("Boss-Loot erkannt: " .. itemLink .. " x" .. self.currentId.items[itemLink].count)
     end
+
+    -- Delegate to LootManager for classification, auto-action, and loot pool
+    self:HandleLootRoll(rollID)
 end
 
 ---Process incoming roll system messages
@@ -282,25 +286,31 @@ local function Commands(msg)
     local cmd, item, count = ObisLootAddon:GetArgs(msg, 3)
 
     local isManager = IsPlayerManager()
-    local viewerAllowed = { roll = true, dump = true }
+    local viewerAllowed = { roll = true, dump = true, loot = true }
     if not isManager and not viewerAllowed[cmd] then
         ObisLootAddon:Print("Nur Raidleiter und Assists können diesen Befehl nutzen.")
         return
     end
 
     if cmd == "post" and item then
-        count = tonumber(count) or 1
-        ObisLootAddon.currentItem = item
-        ObisLootAddon.currentId.items[item] = { count = count, gewinner = {}, rolls = {} }
-        IsReroll = false
-        SendChatMessage("Gewürfelt wird für: " .. item, "RAID")
-        ObisLootAddon:UpdateRollDisplay()
-        ObisLootAddon:RegisterEvent("CHAT_MSG_SYSTEM")
+        -- If item is in loot pool, use StartLootRoll for auto-roll integration
+        if ObisLootAddon.lootPool[item] then
+            ObisLootAddon:StartLootRoll(item)
+        else
+            count = tonumber(count) or 1
+            ObisLootAddon.currentItem = item
+            ObisLootAddon.currentId.items[item] = { count = count, gewinner = {}, rolls = {} }
+            IsReroll = false
+            SendChatMessage("Gewürfelt wird für: " .. item, "RAID")
+            ObisLootAddon:UpdateRollDisplay()
+            ObisLootAddon:RegisterEvent("CHAT_MSG_SYSTEM")
+        end
 
     elseif cmd == "stop" then
         ObisLootAddon:UnregisterEvent("CHAT_MSG_SYSTEM")
         ObisLootAddon:ErgebnisseAusgeben()
         ObisLootAddon:SaveId()
+        ObisLootAddon:RemoveFromLootPool(ObisLootAddon.currentItem)
 
     elseif cmd == "reroll" then
         SendChatMessage("Reroll für: " .. ObisLootAddon.currentItem, "RAID")
@@ -350,6 +360,17 @@ local function Commands(msg)
             ObisLootAddon:ErgebnisseAusgeben()
             ObisLootAddon:SaveId()
         end
+
+    elseif cmd == "lootmaster" then
+        ObisLootAddonDB.isLootMaster = not ObisLootAddonDB.isLootMaster
+        if ObisLootAddonDB.isLootMaster then
+            ObisLootAddon:Print("Loot Master Modus |cff00ff00aktiviert|r")
+        else
+            ObisLootAddon:Print("Loot Master Modus |cffff0000deaktiviert|r")
+        end
+
+    elseif cmd == "loot" then
+        ObisLootAddon:ToggleLootPopup()
 
     elseif cmd == "debug" then
         local subcmd = item
