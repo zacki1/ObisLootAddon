@@ -51,6 +51,7 @@
 ---@field type "WINNERS"
 ---@field raidId string
 ---@field itemLink string
+---@field count integer
 ---@field gewinner roll[]
 ---@field traded {[string]: string}?
 

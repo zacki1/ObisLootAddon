@@ -22,6 +22,7 @@ function ObisLootAddon:BroadcastWinners(itemLink)
         type = "WINNERS",
         raidId = self.currentId.raidId,
         itemLink = itemLink,
+        count = itemData.count,
         gewinner = itemData.gewinner,
         traded = itemData.traded,
     }
@@ -96,7 +97,7 @@ function ObisLootAddon:HandleWinnersSync(payload)
     if not itemData then
         -- Item not yet known locally, create it
         self.currentId.items[payload.itemLink] = {
-            count = #payload.gewinner,
+            count = payload.count or #payload.gewinner,
             rolls = {},
             gewinner = payload.gewinner,
             traded = payload.traded,
@@ -106,6 +107,7 @@ function ObisLootAddon:HandleWinnersSync(payload)
         itemData.traded = payload.traded
     end
     self:SaveId()
+    self:UpdateRollDisplay()
 end
 
 ---Merge full sync from a manager into local items.
@@ -126,12 +128,13 @@ function ObisLootAddon:HandleFullSync(payload)
         end
     end
     self:SaveId()
+    self:UpdateRollDisplay()
 end
 
----Respond to a sync request (manager only).
+---Respond to a sync request (raid leader only to avoid broadcast storm).
 ---@param payload syncRequestPayload
 function ObisLootAddon:HandleSyncRequest(payload)
-    if not self:IsManager() then return end
+    if not UnitIsGroupLeader("player") then return end
     if not self.currentId.raidId then return end
     if payload.raidId ~= self.currentId.raidId then return end
 
