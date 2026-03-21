@@ -46,3 +46,19 @@
 ---@field date string
 ---@field items itemDict
 ---@field roster roster
+
+---@class syncWinnersPayload
+---@field type "WINNERS"
+---@field raidId string
+---@field itemLink string
+---@field gewinner roll[]
+---@field traded {[string]: string}?
+
+---@class syncFullPayload
+---@field type "FULL_SYNC"
+---@field raidId string
+---@field items itemDict
+
+---@class syncRequestPayload
+---@field type "SYNC_REQUEST"
+---@field raidId string
