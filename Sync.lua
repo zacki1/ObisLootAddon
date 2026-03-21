@@ -117,6 +117,22 @@ function ObisLootAddon:BroadcastPreRollSync()
     self:SendSyncMessage(payload)
 end
 
+---Broadcast loot master status change to the raid (manager-only).
+---@param active boolean
+function ObisLootAddon:BroadcastLootMaster(active)
+    if not IsInRaid() then return end
+    if not self:IsManager() then return end
+    if not self.currentId.raidId then return end
+
+    local payload = {
+        type = "LOOT_MASTER",
+        raidId = self.currentId.raidId,
+        active = active,
+        playerName = UnitName("player"),
+    }
+    self:SendSyncMessage(payload)
+end
+
 ---Serialize and send a payload to the raid channel.
 ---@param payload table
 function ObisLootAddon:SendSyncMessage(payload)
@@ -151,6 +167,8 @@ function ObisLootAddon:OnCommReceived(prefix, message, distribution, sender)
         self:HandleRollStart(payload)
     elseif payload.type == "PRE_ROLL_SYNC" then
         self:HandlePreRollSync(payload)
+    elseif payload.type == "LOOT_MASTER" then
+        self:HandleLootMasterSync(payload)
     end
 end
 
@@ -280,4 +298,24 @@ function ObisLootAddon:HandlePreRollSync(payload)
         end
     end
     self:UpdateLootPopup()
+end
+
+---Handle loot master status change from another player.
+---If someone activates loot master, deactivate locally to ensure only one.
+---@param payload lootMasterPayload
+function ObisLootAddon:HandleLootMasterSync(payload)
+    if not self.currentId.raidId then return end
+    if payload.raidId ~= self.currentId.raidId then return end
+
+    if payload.active then
+        -- Another player claimed loot master — deactivate ours
+        if ObisLootAddonDB.isLootMaster then
+            ObisLootAddonDB.isLootMaster = false
+            self:Print("Loot Master wurde von " .. payload.playerName .. " übernommen.")
+        else
+            self:Print(payload.playerName .. " ist jetzt Loot Master.")
+        end
+    else
+        self:Print(payload.playerName .. " ist nicht mehr Loot Master.")
+    end
 end

@@ -368,6 +368,7 @@ local function Commands(msg)
         else
             ObisLootAddon:Print("Loot Master Modus |cffff0000deaktiviert|r")
         end
+        ObisLootAddon:BroadcastLootMaster(ObisLootAddonDB.isLootMaster)
 
     elseif cmd == "loot" then
         ObisLootAddon:ToggleLootPopup()

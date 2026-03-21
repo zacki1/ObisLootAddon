@@ -88,3 +88,9 @@
 ---@field type "PRE_ROLL_SYNC"
 ---@field raidId string
 ---@field lootPool {[string]: {preSelections: {[string]: string}}}
+
+---@class lootMasterPayload
+---@field type "LOOT_MASTER"
+---@field raidId string
+---@field active boolean
+---@field playerName string
