@@ -73,6 +73,20 @@ function ObisLootAddon:DebugSimulateLoot()
     end
 
     self:UpdateLootPopup()
+
+    -- Sync to other clients so they see the items too
+    -- Send directly (bypasses raid leader check in BroadcastPreRollSync)
+    if IsInRaid() and self.currentId.raidId then
+        local poolData = {}
+        for itemLink, entry in pairs(self.lootPool) do
+            poolData[itemLink] = { preSelections = entry.preSelections }
+        end
+        self:SendSyncMessage({
+            type = "PRE_ROLL_SYNC",
+            raidId = self.currentId.raidId,
+            lootPool = poolData,
+        })
+    end
 end
 
 ---Simulate a draw scenario (two players with same roll)
