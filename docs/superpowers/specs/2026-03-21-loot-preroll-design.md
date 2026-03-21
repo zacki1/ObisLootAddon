@@ -31,7 +31,7 @@ When `START_LOOT_ROLL` fires for an equipment/token item:
 
 Auto-pass only fires when `ObisLootAddonDB.isLootMaster` is `false`. If nobody in the raid has toggled loot master, no auto-actions occur — players roll normally via WoW UI.
 
-The "I am loot master" setting is a per-character toggle stored in `ObisLootAddonDB.isLootMaster` (default `false`). Toggled via `/ola lootmaster` command. This command is available to all players (added to `viewerAllowed` in `Events.lua`), not just managers.
+The "I am loot master" setting is a per-character toggle stored in `ObisLootAddonDB.isLootMaster` (default `false`). Toggled via `/ola lootmaster` command. This command is manager-only (raid leader and assists) — the existing permission check in `Events.lua` already covers this.
 
 ## Pre-Selection System
 
