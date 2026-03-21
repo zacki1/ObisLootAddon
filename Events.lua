@@ -114,6 +114,7 @@ function ObisLootAddon:START_LOOT_ROLL(_, rollID)
         self.currentId.items[itemLink].count = self.currentId.items[itemLink].count + 1
         self:Print("Boss-Loot erkannt: " .. itemLink .. " x" .. self.currentId.items[itemLink].count)
     end
+    self:SaveId()
 
     -- Delegate to LootManager for classification, auto-action, and loot pool
     self:HandleLootRoll(rollID)
