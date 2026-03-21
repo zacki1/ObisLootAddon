@@ -99,17 +99,10 @@ end
 
 ---Detect epic+ items from boss loot the moment they drop
 function ObisLootAddon:START_LOOT_ROLL(_, rollID)
-    self:Print("START_LOOT_ROLL fired, rollID=" .. tostring(rollID) .. ", InRaid=" .. tostring(IsInRaid()))
     if not IsInRaid() then return end
 
-    local vals = {GetLootRollItemInfo(rollID)}
-    self:Print("GetLootRollItemInfo returned " .. #vals .. " values:")
-    for i, v in ipairs(vals) do
-        self:Print("  [" .. i .. "] = " .. tostring(v))
-    end
-    local quality = vals[4]
-    local itemLink = vals[#vals]
-    self:Print("Using: itemLink=" .. tostring(itemLink) .. ", quality=" .. tostring(quality))
+    local _, _, _, quality = GetLootRollItemInfo(rollID)
+    local itemLink = GetLootRollItemLink(rollID)
     if not itemLink then return end
     if not Core.IsLootRelevant(quality, 4) then return end
 

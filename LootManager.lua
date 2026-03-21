@@ -8,7 +8,8 @@ local Core = ObisLootAddon.Core
 ---@param rollID integer
 ---@return boolean isEquipment, string? itemLink, boolean canDisenchant
 function ObisLootAddon:ClassifyLootItem(rollID)
-    local _, _, _, quality, bindOnPickup, _, _, canDisenchant, _, _, _, _, _, _, itemLink = GetLootRollItemInfo(rollID)
+    local _, _, _, quality, bindOnPickup, _, _, canDisenchant = GetLootRollItemInfo(rollID)
+    local itemLink = GetLootRollItemLink(rollID)
     if not itemLink then return false, nil, false end
     if not Core.IsLootRelevant(quality, 4) then return false, nil, false end
     if not bindOnPickup then return false, itemLink, canDisenchant end
