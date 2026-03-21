@@ -55,8 +55,10 @@ function ObisLootAddon:ErgebnisseAusgeben()
 
     if #gewinner == itemData.count then
         itemData.gewinner = gewinner
+        self:BroadcastWinners(self.currentItem)
     elseif #gewinner > itemData.count then
         itemData.gewinner = gewinner
+        self:BroadcastWinners(self.currentItem)
         SendChatMessage("Unentschieden! Bitte \"/ola reroll\" ausführen", "RAID")
     else
         SendChatMessage("Fehler beim ermitteln der Gewinner", "RAID")
