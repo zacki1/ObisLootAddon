@@ -12,6 +12,23 @@ function ObisLootAddon:CreateMainFrame()
 	frame.statustext:GetParent():Hide()
 	return frame
 end
+---Add items from a single id to a scroll container
+---@param scroll AceGUIScrollFrame
+---@param id id
+local function AddItemsToScroll(scroll, id)
+	for itemLink, data in pairs(id.items) do
+		if type(itemLink) ~= "string" then
+			id.items[itemLink] = nil
+		elseif #data.gewinner > 0 then
+			for _, winner in pairs(data.gewinner) do
+				scroll:AddChild(ObisLootAddon:CreateItemListItem(itemLink, winner))
+			end
+		else
+			scroll:AddChild(ObisLootAddon:CreateUnresolvedItem(itemLink, data))
+		end
+	end
+end
+
 ---Create a list of items — shows roll button for unresolved, winner info for resolved
 ---@param id id
 ---@return AceGUIContainer
@@ -20,17 +37,38 @@ function ObisLootAddon:CreateItemList(id)
 	scroll:SetLayout("Flow")
 	scroll:SetFullWidth(true)
 	scroll:SetFullHeight(true)
-	for itemLink, data in pairs(id.items) do
-		if type(itemLink) ~= "string" then
-			id.items[itemLink] = nil
-		elseif #data.gewinner > 0 then
-			for _, winner in pairs(data.gewinner) do
-				scroll:AddChild(self:CreateItemListItem(itemLink, winner))
-			end
-		else
-			scroll:AddChild(self:CreateUnresolvedItem(itemLink, data))
+	AddItemsToScroll(scroll, id)
+	return scroll
+end
+
+---Create a combined list of items from all raids
+---@return AceGUIContainer
+function ObisLootAddon:CreateAllRaidsList()
+	local scroll = AceGUI:Create("ScrollFrame") --[[@as AceGUIScrollFrame]]
+	scroll:SetLayout("Flow")
+	scroll:SetFullWidth(true)
+	scroll:SetFullHeight(true)
+
+	-- Current raid first
+	if self.currentId.raidId and next(self.currentId.items) then
+		local heading = AceGUI:Create("Heading") --[[@as AceGUIHeading]]
+		heading:SetText(self.currentId.raidId .. " (aktuell)")
+		heading:SetFullWidth(true)
+		scroll:AddChild(heading)
+		AddItemsToScroll(scroll, self.currentId)
+	end
+
+	-- Past raids
+	for raidId, id in pairs(ObisLootAddonDB.History or {}) do
+		if raidId ~= (self.currentId.raidId or "") and next(id.items) then
+			local heading = AceGUI:Create("Heading") --[[@as AceGUIHeading]]
+			heading:SetText(raidId)
+			heading:SetFullWidth(true)
+			scroll:AddChild(heading)
+			AddItemsToScroll(scroll, id)
 		end
 	end
+
 	return scroll
 end
 
@@ -227,7 +265,10 @@ function ObisLootAddon:ToggleMainFrame()
 
         local historyList = {}
         local historyOrder = {}
-        -- Current raid first
+        -- "All raids" option first
+        historyList["__ALL__"] = "Alle Raids"
+        table.insert(historyOrder, "__ALL__")
+        -- Current raid
         if self.currentId.raidId then
             historyList[self.currentId.raidId] = self.currentId.raidId .. " (aktuell)"
             table.insert(historyOrder, self.currentId.raidId)
@@ -241,9 +282,7 @@ function ObisLootAddon:ToggleMainFrame()
         end
 
         historyDropdown:SetList(historyList, historyOrder)
-        if self.currentId.raidId then
-            historyDropdown:SetValue(self.currentId.raidId)
-        end
+        historyDropdown:SetValue("__ALL__")
 
 ---@diagnostic disable-next-line: invisible, undefined-field
         historyDropdown.button:HookScript("OnClick", function()
@@ -260,18 +299,21 @@ function ObisLootAddon:ToggleMainFrame()
         local contentScroll
 
         historyDropdown:SetCallback("OnValueChanged", function(_, _, raidId)
-            local id = ObisLootAddonDB.History[raidId] or self.currentId
             if contentScroll then contentScroll:Release() end
-            contentScroll = self:CreateItemList(id)
+            if raidId == "__ALL__" then
+                contentScroll = self:CreateAllRaidsList()
+            else
+                local id = ObisLootAddonDB.History[raidId] or self.currentId
+                contentScroll = self:CreateItemList(id)
+            end
             MainFrame:AddChild(contentScroll)
         end)
 
         MainFrame:AddChild(historyDropdown)
 
-        if ObisLootAddonDB.Ids[0] then
-            contentScroll = self:CreateItemList(ObisLootAddonDB.Ids[0])
-            MainFrame:AddChild(contentScroll)
-        end
+        -- Default: show all raids
+        contentScroll = self:CreateAllRaidsList()
+        MainFrame:AddChild(contentScroll)
     else
         MainFrame:Release()
     end
