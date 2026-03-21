@@ -1,7 +1,7 @@
 --- ObisLoot.lua - Addon entry point, state initialization, AceDB, and minimap button.
 --- This file must load before all other addon files.
 
-_G.ObisLootAddon = LibStub("AceAddon-3.0"):NewAddon("ObisLootAddon", "AceEvent-3.0", "AceConsole-3.0")
+_G.ObisLootAddon = LibStub("AceAddon-3.0"):NewAddon("ObisLootAddon", "AceEvent-3.0", "AceConsole-3.0", "AceComm-3.0", "AceSerializer-3.0")
 
 ObisLootAddon.Interface = {}
 ---@class player
@@ -49,6 +49,7 @@ function ObisLootAddon:OnInitialize()
     self:RegisterEvent("CHAT_MSG_RAID")
     self:RegisterEvent("CHAT_MSG_RAID_LEADER")
     self:RegisterEvent("START_LOOT_ROLL")
+    self:RegisterEvent("UPDATE_INSTANCE_INFO")
     self:RegisterEvent("TRADE_SHOW")
     self:RegisterEvent("UI_INFO_MESSAGE")
     self:RegisterEvent("TRADE_CLOSED")
