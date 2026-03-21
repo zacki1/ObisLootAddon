@@ -293,18 +293,16 @@ local function Commands(msg)
     end
 
     if cmd == "post" and item then
-        -- If item is in loot pool, use StartLootRoll for auto-roll integration
-        if ObisLootAddon.lootPool[item] then
-            ObisLootAddon:StartLootRoll(item)
-        else
-            count = tonumber(count) or 1
-            ObisLootAddon.currentItem = item
-            ObisLootAddon.currentId.items[item] = { count = count, gewinner = {}, rolls = {} }
-            IsReroll = false
-            SendChatMessage("Gewürfelt wird für: " .. item, "RAID")
-            ObisLootAddon:UpdateRollDisplay()
-            ObisLootAddon:RegisterEvent("CHAT_MSG_SYSTEM")
+        count = tonumber(count) or 1
+        -- Add to loot pool if not already there (e.g. manual /ola post outside boss loot)
+        if not ObisLootAddon.lootPool[item] then
+            ObisLootAddon.lootPool[item] = {
+                rollIDs = {},
+                count = count,
+                preSelections = {},
+            }
         end
+        ObisLootAddon:StartLootRoll(item)
 
     elseif cmd == "stop" then
         ObisLootAddon:UnregisterEvent("CHAT_MSG_SYSTEM")

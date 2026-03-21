@@ -272,6 +272,16 @@ function ObisLootAddon:HandleRollStart(payload)
     if not self.currentId.raidId then return end
     if payload.raidId ~= self.currentId.raidId then return end
 
+    -- Add to local loot pool if not already there (e.g. manual /ola post)
+    if not self.lootPool[payload.itemLink] then
+        self.lootPool[payload.itemLink] = {
+            rollIDs = {},
+            count = 1,
+            preSelections = {},
+        }
+    end
+    self:UpdateLootPopup()
+
     self:ExecuteAutoRoll(payload.itemLink)
 end
 
