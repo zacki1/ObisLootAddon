@@ -53,6 +53,7 @@ function ObisLootAddon:OnInitialize()
     self:RegisterEvent("TRADE_SHOW")
     self:RegisterEvent("UI_INFO_MESSAGE")
     self:RegisterEvent("TRADE_CLOSED")
+    self:RegisterSync()
 end
 
 -- Minimap button (previously Settings.lua)
