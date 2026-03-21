@@ -56,6 +56,67 @@ function ObisLootAddon:RequestSync()
     self:SendSyncMessage(payload)
 end
 
+---Broadcast a pre-roll selection to the raid.
+---Sent by any player when they change their selection.
+---@param itemLink string
+---@param playerGuid string
+---@param playerName string
+---@param selection string
+function ObisLootAddon:BroadcastPreRoll(itemLink, playerGuid, playerName, selection)
+    if not IsInRaid() then return end
+    if not self.currentId.raidId then return end
+
+    local payload = {
+        type = "PRE_ROLL",
+        raidId = self.currentId.raidId,
+        itemLink = itemLink,
+        playerGuid = playerGuid,
+        playerName = playerName,
+        selection = selection,
+    }
+    self:SendSyncMessage(payload)
+end
+
+---Broadcast a roll start signal to the raid (manager-only).
+---Triggers auto-roll execution on all clients.
+---@param itemLink string
+function ObisLootAddon:BroadcastRollStart(itemLink)
+    if not IsInRaid() then return end
+    if not self:IsManager() then return end
+    if not self.currentId.raidId then return end
+
+    local payload = {
+        type = "ROLL_START",
+        raidId = self.currentId.raidId,
+        itemLink = itemLink,
+    }
+    self:SendSyncMessage(payload)
+end
+
+---Broadcast full loot pool state (raid leader only, for new joiners).
+function ObisLootAddon:BroadcastPreRollSync()
+    if not IsInRaid() then return end
+    if not UnitIsGroupLeader("player") then return end
+    if not self.currentId.raidId then return end
+
+    -- Build a slim payload with only preSelections (no rollIDs needed)
+    local poolData = {}
+    for itemLink, entry in pairs(self.lootPool) do
+        if next(entry.preSelections) then
+            poolData[itemLink] = { preSelections = entry.preSelections }
+        end
+    end
+
+    if not next(poolData) then return end
+
+    local payload = {
+        type = "PRE_ROLL_SYNC",
+        raidId = self.currentId.raidId,
+        lootPool = poolData,
+    }
+    self:SendSyncMessage(payload)
+end
+
 ---Serialize and send a payload to the raid channel.
 ---@param payload table
 function ObisLootAddon:SendSyncMessage(payload)
@@ -84,6 +145,12 @@ function ObisLootAddon:OnCommReceived(prefix, message, distribution, sender)
         self:HandleFullSync(payload)
     elseif payload.type == "SYNC_REQUEST" then
         self:HandleSyncRequest(payload)
+    elseif payload.type == "PRE_ROLL" then
+        self:HandlePreRoll(payload, sender)
+    elseif payload.type == "ROLL_START" then
+        self:HandleRollStart(payload)
+    elseif payload.type == "PRE_ROLL_SYNC" then
+        self:HandlePreRollSync(payload)
     end
 end
 
@@ -139,4 +206,78 @@ function ObisLootAddon:HandleSyncRequest(payload)
     if payload.raidId ~= self.currentId.raidId then return end
 
     self:BroadcastFullSync()
+    self:BroadcastPreRollSync()
+end
+
+---Validate that a PRE_ROLL sender matches the claimed playerGuid.
+---@param playerGuid string
+---@param senderName string
+---@return boolean
+local function ValidatePreRollSender(playerGuid, senderName)
+    for i = 1, 40 do
+        local name = GetRaidRosterInfo(i)
+        if name and Ambiguate(name, "none") == Ambiguate(senderName, "none") then
+            local unitToken = "raid" .. i
+            local guid = UnitGUID(unitToken)
+            return guid == playerGuid
+        end
+    end
+    return false
+end
+
+---Handle incoming pre-roll selection from another player.
+---@param payload preRollPayload
+---@param sender string
+function ObisLootAddon:HandlePreRoll(payload, sender)
+    if not self.currentId.raidId then return end
+    if payload.raidId ~= self.currentId.raidId then return end
+
+    -- Validate sender identity
+    if not ValidatePreRollSender(payload.playerGuid, sender) then return end
+
+    -- Create loot pool entry if not exists (item may have been detected via sync)
+    if not self.lootPool[payload.itemLink] then
+        self.lootPool[payload.itemLink] = {
+            rollIDs = {},
+            count = 0,
+            preSelections = {},
+        }
+    end
+
+    self.lootPool[payload.itemLink].preSelections[payload.playerGuid] = payload.selection
+    self:UpdateLootPopup()
+end
+
+---Handle roll start signal from a manager — execute auto-roll.
+---@param payload rollStartPayload
+function ObisLootAddon:HandleRollStart(payload)
+    if not self.currentId.raidId then return end
+    if payload.raidId ~= self.currentId.raidId then return end
+
+    self:ExecuteAutoRoll(payload.itemLink)
+end
+
+---Handle full pre-roll sync from raid leader.
+---@param payload preRollSyncPayload
+function ObisLootAddon:HandlePreRollSync(payload)
+    if not self.currentId.raidId then return end
+    if payload.raidId ~= self.currentId.raidId then return end
+
+    for itemLink, data in pairs(payload.lootPool) do
+        if not self.lootPool[itemLink] then
+            self.lootPool[itemLink] = {
+                rollIDs = {},
+                count = 0,
+                preSelections = data.preSelections,
+            }
+        else
+            -- Merge pre-selections (remote wins for unknown players)
+            for guid, selection in pairs(data.preSelections) do
+                if not self.lootPool[itemLink].preSelections[guid] then
+                    self.lootPool[itemLink].preSelections[guid] = selection
+                end
+            end
+        end
+    end
+    self:UpdateLootPopup()
 end
