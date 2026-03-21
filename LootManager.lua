@@ -21,7 +21,6 @@ end
 ---@param rollID integer
 function ObisLootAddon:HandleLootRoll(rollID)
     local isEquipment, itemLink, canDisenchant = self:ClassifyLootItem(rollID)
-    self:Print("HandleLootRoll: " .. tostring(itemLink) .. " isEquip=" .. tostring(isEquipment) .. " canDE=" .. tostring(canDisenchant) .. " isLM=" .. tostring(ObisLootAddonDB.isLootMaster))
     if not itemLink then return end
 
     -- Non-equipment items: do nothing, let players use WoW roll UI
@@ -31,15 +30,12 @@ function ObisLootAddon:HandleLootRoll(rollID)
     if ObisLootAddonDB.isLootMaster then
         -- Loot master: auto-roll transmog (lowest priority) to collect
         if canDisenchant then
-            self:Print("  -> RollOnLoot DISENCHANT")
             RollOnLoot(rollID, LOOT_ROLL_TYPE_DISENCHANT)
         else
-            self:Print("  -> RollOnLoot GREED")
             RollOnLoot(rollID, LOOT_ROLL_TYPE_GREED)
         end
     else
         -- Everyone else: auto-pass
-        self:Print("  -> RollOnLoot PASS")
         RollOnLoot(rollID, LOOT_ROLL_TYPE_PASS)
     end
 

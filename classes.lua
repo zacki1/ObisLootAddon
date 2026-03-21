@@ -23,10 +23,7 @@
 
 ---@class id
 ---@field id integer
----@field raidId string?
----@field zone string?
----@field difficulty string?
----@field date string?
+---@field raidId string?  -- Weekly reset ID (e.g. "W-2026-03-18")
 ---@field items itemDict
 ---@field rerollArchive itemDict
 ---@field roster roster
@@ -38,14 +35,6 @@
 ---@field class string
 ---@field coloredName string
 ---@field isMain boolean
-
----@class raidHistory
----@field raidId string
----@field zone string
----@field difficulty string
----@field date string
----@field items itemDict
----@field roster roster
 
 ---@class syncWinnersPayload
 ---@field type "WINNERS"

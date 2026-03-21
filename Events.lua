@@ -146,91 +146,60 @@ function ObisLootAddon:CHAT_MSG_SYSTEM(event, msg)
     end
 end
 
----Find the saved-instance lockout ID for the current zone and difficulty.
----@param zone string
----@param difficultyIndex number
----@return number? lockoutId
-local function FindCurrentLockoutId(zone, difficultyIndex)
-    for i = 1, GetNumSavedInstances() do
-        local name, id, _, difficulty, locked = GetSavedInstanceInfo(i)
-        if name == zone and difficulty == difficultyIndex and locked then
-            return id
-        end
-    end
-    return nil
-end
-
----Generate a unique raid ID from instance info.
----Mythic (16) uses the lockout ID so the same lockout stays as one entry all week.
----Normal/Heroic use a date-based ID.
----Returns nil for non-raid instances and LFR (difficulties 7, 17).
----@return string? raidId, string? zone, string? difficultyName, string? dateStr
-local function GetOrCreateRaidId()
-    local zone, _, difficultyIndex, difficultyName = ObisLootAddon:GetInstanceInformation()
+---Get the weekly reset ID for the current raid week.
+---Uses WoW's weekly reset timer to group all raids within the same lockout week.
+---Returns nil if not in a raid instance or if in LFR.
+---@return string? weeklyId
+local function GetWeeklyId()
+    local zone, _, difficultyIndex = ObisLootAddon:GetInstanceInformation()
     if not zone then return nil end
     if difficultyIndex == 7 or difficultyIndex == 17 then return nil end
 
-    -- Mythic raids: use lockout ID for persistent tracking across days
-    if difficultyIndex == 16 then
-        local lockoutId = FindCurrentLockoutId(zone, difficultyIndex)
-        if lockoutId then
-            local raidId = zone .. "-" .. difficultyIndex .. "-L" .. lockoutId
-            return raidId, zone, difficultyName, nil
-        end
-    end
-
-    local dateStr = date("%Y-%m-%d")
-    local raidId = zone .. "-" .. difficultyIndex .. "-" .. dateStr
-    return raidId, zone, difficultyName, dateStr
+    local now = GetServerTime()
+    local secondsUntilReset = C_DateAndTime.GetSecondsUntilWeeklyReset()
+    local weekStart = now + secondsUntilReset - (7 * 24 * 60 * 60)
+    return date("W-%Y-%m-%d", weekStart)
 end
 
----Migrate raid ID when a Mythic lockout appears (e.g. after first boss kill).
----Moves existing session data from the date-based key to the lockout-based key.
-function ObisLootAddon:UPDATE_INSTANCE_INFO()
-    if not IsInRaid() then return end
-    local raidId = GetOrCreateRaidId()
-    if raidId and self.currentId.raidId and raidId ~= self.currentId.raidId then
-        local oldRaidId = self.currentId.raidId --[[@as string]]
-        ObisLootAddonDB.History[oldRaidId] = nil
-        self.currentId.raidId = raidId
-        self:SaveId()
-        self:Print("Raid-ID aktualisiert: " .. raidId)
+---Check if the weekly ID changed and switch to the new one if needed.
+---Saves the old week to History, resumes or creates the new one.
+---@return string? weeklyId
+local function CheckAndUpdateWeeklyId()
+    local weeklyId = GetWeeklyId()
+    if not weeklyId then return nil end
+
+    if ObisLootAddon.currentId.raidId ~= weeklyId then
+        -- Save current if it has data
+        if ObisLootAddon.currentId.raidId then
+            ObisLootAddonDB.History[ObisLootAddon.currentId.raidId] = ObisLootAddon.currentId
+        end
+        -- Resume existing or create new
+        if ObisLootAddonDB.History[weeklyId] then
+            ObisLootAddon.currentId = ObisLootAddonDB.History[weeklyId]
+        else
+            ObisLootAddon.currentId = {
+                id = 0,
+                raidId = weeklyId,
+                items = {},
+                rerollArchive = {},
+                roster = {},
+            }
+        end
+        ObisLootAddonDB.Ids[0] = ObisLootAddon.currentId
+        ObisLootAddon:SaveId()
+        -- Request winner data from managers
+        if not ObisLootAddon:IsManager() then
+            ObisLootAddon:RequestSync()
+        end
     end
+    return weeklyId
 end
 
 ---Update roster when group composition changes
 function ObisLootAddon:GROUP_ROSTER_UPDATE()
     if not IsInRaid() then return end
 
-    -- Create or resume raid ID (nil when not in a raid instance or in LFR)
-    local raidId, zone, difficultyName, dateStr = GetOrCreateRaidId()
-    if raidId and self.currentId.raidId ~= raidId then
-        -- Save current if it has data
-        if self.currentId.raidId then
-            ObisLootAddonDB.History[self.currentId.raidId] = self.currentId
-        end
-        -- Resume existing or create new
-        if ObisLootAddonDB.History[raidId] then
-            self.currentId = ObisLootAddonDB.History[raidId]
-        else
-            self.currentId = {
-                id = 0,
-                raidId = raidId,
-                zone = zone,
-                difficulty = difficultyName,
-                date = dateStr,
-                items = {},
-                rerollArchive = {},
-                roster = {},
-            }
-        end
-        ObisLootAddonDB.Ids[0] = self.currentId
-        -- Request winner data from managers
-        if not self:IsManager() then
-            self:RequestSync()
-        end
-    end
-
+    local raidId = CheckAndUpdateWeeklyId()
     if not raidId then return end
 
     local memberList = self:GetRaidMembers()
@@ -238,6 +207,13 @@ function ObisLootAddon:GROUP_ROSTER_UPDATE()
         self:AddToMainRoster(member)
         self:AddToCurrentId(member)
     end
+end
+
+---Re-check raid ID when the player enters a new zone/instance.
+---Catches instance changes even when raid roster doesn't change.
+function ObisLootAddon:ZONE_CHANGED_NEW_AREA()
+    if not IsInRaid() then return end
+    CheckAndUpdateWeeklyId()
 end
 
 ---Get sorted list of current raid members
