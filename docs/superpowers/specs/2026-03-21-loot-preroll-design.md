@@ -52,7 +52,7 @@ ObisLootAddon.lootPool = {
 ```
 
 - **Duplicate handling**: If the same item drops twice, `START_LOOT_ROLL` fires twice with different `rollID`s. Both are stored in `rollIDs`, and `count` is incremented. Pre-selections are shared across copies (same item = same roll preference).
-- **Cleared** when new boss loot is detected (fresh per boss pull). Detection: a `START_LOOT_ROLL` for an item NOT already in `lootPool` and more than 10 seconds since the last `START_LOOT_ROLL` indicates a new boss pull, which clears the pool.
+- **Never auto-cleared** — items stay in `lootPool` until they are rolled and given away (removed after `/ola stop` determines winners). New boss loot is simply added to the existing pool.
 - **Not persisted** — ephemeral state only needed during loot distribution
 
 ### Data Flow: `lootPool` vs `currentId.items`
@@ -206,8 +206,8 @@ Full lootPool state for new joiners (response to `SYNC_REQUEST`):
 - **Player without addon**: Can still `/roll` manually during the open roll window. Their roll is parsed from chat as before.
 - **Loot master changes mid-raid**: Toggle `/ola lootmaster` on/off anytime. Only affects future loot drops.
 - **Player joins mid-boss**: Gets `PRE_ROLL_SYNC` via existing sync request flow, sees current state.
-- **New boss pull detection**: A `START_LOOT_ROLL` for an item not in `lootPool`, arriving more than 10 seconds after the last `START_LOOT_ROLL`, clears the pool. Items from the same boss arrive within seconds of each other.
 - **No loot master in raid**: If nobody has `isLootMaster = true`, no auto-pass occurs. Players roll normally via WoW UI. The pre-selection popup still appears for addon users, but auto-roll won't fire without a `ROLL_START` message.
+- **Multiple bosses**: Items from different bosses accumulate in `lootPool`. Each is removed only after its roll is completed and winners determined.
 - **WoW roll timer**: `START_LOOT_ROLL` opens a ~20-30 second WoW roll window. Auto-pass/transmog fires immediately. Pre-selections happen during the time between loot detection and `/ola post`. Since all addon users auto-pass, the WoW roll resolves quickly (loot master wins by default), then the addon's own roll system takes over.
 
 ## Out of Scope
