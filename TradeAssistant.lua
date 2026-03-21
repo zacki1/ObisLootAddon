@@ -90,6 +90,7 @@ function ObisLootAddon:MarkAsTraded(itemLink, winnerGuid)
     if not itemData.traded then itemData.traded = {} end
     itemData.traded[winnerGuid] = date("%Y-%m-%d %H:%M")
     self:SaveId()
+    self:BroadcastWinners(itemLink)
     self:Print("Handel abgeschlossen für " .. itemLink)
 end
 
