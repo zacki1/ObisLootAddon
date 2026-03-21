@@ -72,7 +72,10 @@
         "GameFontHighlightSmall",
         "GameFontDisableSmall",
         "GameFontNormalSmall",
-        "ChatFontNormal"
+        "ChatFontNormal",
+        "LOOT_ROLL_TYPE_PASS",
+        "LOOT_ROLL_TYPE_DISENCHANT",
+        "LOOT_ROLL_TYPE_GREED"
     ],
     "Lua.runtime.version": "Lua 5.1",
     "Lua.runtime.builtin": {

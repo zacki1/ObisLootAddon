@@ -28,6 +28,7 @@ Events.lua
 TradeAssistant.lua
 Sync.lua
 LootManager.lua
+TokenManager.lua
 DebugMode.lua
 
 # UI (one file per window)

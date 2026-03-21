@@ -46,7 +46,11 @@ end
 function ObisLootAddon:ErgebnisseAusgeben()
     local itemData = self.currentId.items[self.currentItem]
     table.sort(itemData.rolls, Core.SortRolls)
-    local gewinner = Core.ErmittleGewinner(itemData.rolls, itemData.count, self.currentId.items)
+    local tokenFilter = nil
+    if ObisLootAddonDB.tokenHandling and itemData.isToken ~= nil then
+        tokenFilter = itemData.isToken
+    end
+    local gewinner = Core.ErmittleGewinner(itemData.rolls, itemData.count, self.currentId.items, tokenFilter)
 
     for _, win in pairs(gewinner) do
         local msg = win.rollArt .. ": " .. win.player.name .. " hat mit " .. win.roll .. " gewonnen!"
@@ -345,6 +349,14 @@ local function Commands(msg)
             ObisLootAddon:Print("Loot Master Modus |cffff0000deaktiviert|r")
         end
         ObisLootAddon:BroadcastLootMaster(ObisLootAddonDB.isLootMaster)
+
+    elseif cmd == "token" then
+        ObisLootAddonDB.tokenHandling = not ObisLootAddonDB.tokenHandling
+        if ObisLootAddonDB.tokenHandling then
+            ObisLootAddon:Print("Set-Token Sonderbehandlung |cff00ff00aktiviert|r")
+        else
+            ObisLootAddon:Print("Set-Token Sonderbehandlung |cffff0000deaktiviert|r")
+        end
 
     elseif cmd == "loot" then
         ObisLootAddon:ToggleLootPopup()

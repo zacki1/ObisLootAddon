@@ -48,6 +48,7 @@ function ObisLootAddon:OnInitialize()
     if not ObisLootAddonDB.MainRoster then ObisLootAddonDB.MainRoster = {} end
     if not ObisLootAddonDB.History then ObisLootAddonDB.History = {} end
     if ObisLootAddonDB.isLootMaster == nil then ObisLootAddonDB.isLootMaster = false end
+    if ObisLootAddonDB.tokenHandling == nil then ObisLootAddonDB.tokenHandling = false end
     self.currentId = ObisLootAddonDB.Ids[0] or self.currentId
     self:LoadMinimap()
     self:RegisterEvent("GROUP_ROSTER_UPDATE")

@@ -329,3 +329,4 @@ function ObisLootAddon:HandleLootMasterSync(payload)
         self:Print(payload.playerName .. " ist nicht mehr Loot Master.")
     end
 end
+

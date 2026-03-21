@@ -17,6 +17,7 @@
 ---@field rolls roll[]
 ---@field gewinner roll[]
 ---@field traded {[string]: string}?
+---@field isToken boolean?
 
 ---@class itemDict<itemLink, itemroll>: { [string]: itemRoll}
 
@@ -53,10 +54,17 @@
 ---@field type "SYNC_REQUEST"
 ---@field raidId string
 
+---@class tokenPlayerInfo
+---@field eligible boolean
+---@field setPieces integer
+
 ---@class lootPoolEntry
 ---@field rollIDs integer[]
 ---@field count integer
 ---@field preSelections {[string]: string}
+---@field isToken boolean?
+---@field setName string?
+---@field tokenInfo {[string]: tokenPlayerInfo}?
 
 ---@class lootPool: {[string]: lootPoolEntry}
 

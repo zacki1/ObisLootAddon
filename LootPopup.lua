@@ -95,7 +95,9 @@ local function CreateItemRow(itemLink, poolEntry)
     local itemText = AceGUI:Create("InteractiveLabel") --[[@as AceGUIInteractiveLabel]]
     itemText:SetRelativeWidth(0.25)
     itemText:SetImage(item:GetItemIcon() --[[@as number]])
-    itemText:SetText(itemLink .. (poolEntry.count > 1 and " x" .. poolEntry.count or ""))
+    local countText = poolEntry.count > 1 and " x" .. poolEntry.count or ""
+    local tokenTag = poolEntry.isToken and " |cffffff00[Set]|r" or ""
+    itemText:SetText(itemLink .. countText .. tokenTag)
     itemText:SetCallback("OnEnter", function()
 ---@diagnostic disable-next-line: invisible
         GameTooltip:SetOwner(itemText.frame, "ANCHOR_TOP")
@@ -109,8 +111,20 @@ local function CreateItemRow(itemLink, poolEntry)
     local myGuid = UnitGUID("player")
     local currentSel = poolEntry.preSelections[myGuid]
 
-    group:AddChild(CreateSelectionButton(itemLink, "mainspec", "MS", currentSel))
-    group:AddChild(CreateSelectionButton(itemLink, "offspec", "OS", currentSel))
+    -- Check eligibility for tokens: disable MS/OS if player can't equip
+    local eligible = true
+    if poolEntry.isToken and ObisLootAddonDB.tokenHandling then
+        eligible = IsEquippableItem(itemLink)
+    end
+
+    local msBtn = CreateSelectionButton(itemLink, "mainspec", "MS", currentSel)
+    local osBtn = CreateSelectionButton(itemLink, "offspec", "OS", currentSel)
+    if not eligible then
+        msBtn:SetDisabled(true)
+        osBtn:SetDisabled(true)
+    end
+    group:AddChild(msBtn)
+    group:AddChild(osBtn)
     group:AddChild(CreateSelectionButton(itemLink, "transmog", "TMog", currentSel))
     group:AddChild(CreateSelectionButton(itemLink, "pass", "Pass", currentSel))
 
@@ -151,6 +165,32 @@ local function CreateItemRow(itemLink, poolEntry)
             detail:SetFullWidth(true)
             detail:SetText(detailText)
             group:AddChild(detail)
+        end
+
+        -- Token info: show set piece counts per player
+        if poolEntry.isToken and poolEntry.tokenInfo and next(poolEntry.tokenInfo) then
+            local tokenLines = {}
+            for guid, info in pairs(poolEntry.tokenInfo) do
+                local player = ObisLootAddon:GetPlayer(guid)
+                if player then
+                    local name = player:GetColoredName()
+                    if info.eligible then
+                        local suffix = ""
+                        if ObisLootAddon:HasSetBonusPriority(info.setPieces) then
+                            suffix = " |cff00ff00(Bonus!)|r"
+                        end
+                        table.insert(tokenLines, "  " .. name .. ": " .. info.setPieces .. " Set-Teile" .. suffix)
+                    else
+                        table.insert(tokenLines, "  " .. name .. ": |cff888888nicht nutzbar|r")
+                    end
+                end
+            end
+            if #tokenLines > 0 then
+                local tokenDetail = AceGUI:Create("Label") --[[@as AceGUILabel]]
+                tokenDetail:SetFullWidth(true)
+                tokenDetail:SetText("Set-Info:\n" .. table.concat(tokenLines, "\n"))
+                group:AddChild(tokenDetail)
+            end
         end
     end
 

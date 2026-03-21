@@ -48,11 +48,22 @@ end
 ---@param rollID integer
 function ObisLootAddon:AddToLootPool(itemLink, rollID)
     if not self.lootPool[itemLink] then
+        local isToken, setName = false, nil
+        if ObisLootAddonDB.tokenHandling then
+            isToken, setName = self:IsSetItem(itemLink)
+        end
         self.lootPool[itemLink] = {
             rollIDs = { rollID },
             count = 1,
             preSelections = {},
+            isToken = isToken or nil,
+            setName = setName,
+            tokenInfo = {},
         }
+        -- If it's a token, start inspecting raid members for set piece data
+        if isToken and setName then
+            self:InspectRaidForToken(itemLink, setName)
+        end
     else
         table.insert(self.lootPool[itemLink].rollIDs, rollID)
         self.lootPool[itemLink].count = self.lootPool[itemLink].count + 1
@@ -113,7 +124,8 @@ function ObisLootAddon:StartLootRoll(itemLink)
     -- Set up item in currentId.items for roll tracking
     self.currentItem = itemLink
     if not self.currentId.items[itemLink] then
-        self.currentId.items[itemLink] = { count = count, gewinner = {}, rolls = {} }
+        local isToken = self.lootPool[itemLink].isToken or false
+        self.currentId.items[itemLink] = { count = count, gewinner = {}, rolls = {}, isToken = isToken }
     end
 
     -- Post in raid chat and local notification

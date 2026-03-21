@@ -52,17 +52,22 @@ function Core.SortRoster(left, right)
     return string.lower(left.name) < string.lower(right.name)
 end
 
----Count how many items a player has won in a given tier
+---Count how many items a player has won in a given tier.
+---When tokenHandling is true, only counts wins from the same category
+---(token items or non-token items) to keep winning pools separate.
 ---@param playerGuid string
 ---@param rollArt string
 ---@param items itemDict
+---@param isToken boolean? Filter: true=only tokens, false=only non-tokens, nil=all
 ---@return integer
-function Core.GetCountWins(playerGuid, rollArt, items)
+function Core.GetCountWins(playerGuid, rollArt, items, isToken)
     local count = 0
     for _, item in pairs(items) do
-        for _, gewinner in pairs(item.gewinner) do
-            if gewinner.player.guid == playerGuid and gewinner.rollArt == rollArt then
-                count = count + 1
+        if isToken == nil or (item.isToken == true) == isToken then
+            for _, gewinner in pairs(item.gewinner) do
+                if gewinner.player.guid == playerGuid and gewinner.rollArt == rollArt then
+                    count = count + 1
+                end
             end
         end
     end
@@ -71,12 +76,14 @@ end
 
 ---Determine winners from a pre-sorted roll list.
 ---Players with fewer prior wins in the same tier get priority.
+---When isToken is set, only counts wins from the same category (separate pools).
 ---Returns multiple winners on a draw (equal roll value).
 ---@param sortedRolls roll[]
 ---@param count integer Number of items to award
 ---@param items itemDict All items (for win-count lookup)
+---@param isToken boolean? Token filter for win counting (nil=count all)
 ---@return roll[]
-function Core.ErmittleGewinner(sortedRolls, count, items)
+function Core.ErmittleGewinner(sortedRolls, count, items, isToken)
     local gewinner = {}
     local i = 1
     while i <= #sortedRolls do
@@ -86,8 +93,8 @@ function Core.ErmittleGewinner(sortedRolls, count, items)
         if not roll2 or roll.rollArt ~= roll2.rollArt or roll.player.isMain ~= roll2.player.isMain then
             table.insert(gewinner, roll)
         elseif roll.rollArt == roll2.rollArt then
-            local wins1 = Core.GetCountWins(roll.player.guid,  roll.rollArt, items)
-            local wins2 = Core.GetCountWins(roll2.player.guid, roll2.rollArt, items)
+            local wins1 = Core.GetCountWins(roll.player.guid,  roll.rollArt, items, isToken)
+            local wins2 = Core.GetCountWins(roll2.player.guid, roll2.rollArt, items, isToken)
             if wins1 < wins2 then
                 table.insert(gewinner, roll)
             elseif wins1 == wins2 then
