@@ -115,11 +115,10 @@ function ObisLootAddon:StartLootRoll(itemLink)
         self.currentId.items[itemLink] = { count = count, gewinner = {}, rolls = {} }
     end
 
-    -- Post in raid chat
+    -- Post in raid chat and local notification
+    self:Print("Roll gestartet: " .. itemLink)
     if IsInRaid() then
         SendChatMessage("Gewürfelt wird für: " .. itemLink, "RAID")
-    else
-        self:Print("Gewürfelt wird für: " .. itemLink)
     end
 
     -- Register for roll messages
