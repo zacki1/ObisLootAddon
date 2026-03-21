@@ -40,6 +40,8 @@ local function ChangeWinner(widget, event, index)
 			winner.player = ObisLootAddon:GetPlayer(widget.list[index])
 		end
 	end
+	ObisLootAddon:SaveId()
+	ObisLootAddon:BroadcastWinners(item)
 end
 
 ---Creates a group widget with the item and the winner
