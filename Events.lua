@@ -105,6 +105,10 @@ end
 function ObisLootAddon:START_LOOT_ROLL(_, rollID)
     if not IsInRaid() then return end
 
+    -- Skip LFR (difficulty 7 = modern LFR, 17 = legacy LFR)
+    local _, _, difficultyIndex = GetInstanceInfo()
+    if difficultyIndex == 7 or difficultyIndex == 17 then return end
+
     local _, _, _, quality = GetLootRollItemInfo(rollID)
     local itemLink = GetLootRollItemLink(rollID)
     if not itemLink then return end
@@ -199,12 +203,55 @@ local function CheckAndUpdateWeeklyId()
     return weeklyId
 end
 
+---Track previous manager status to detect rank changes
+local wasManager = false
+local hasPrompted = false
+
+---Show a confirmation popup asking if the player wants to enable loot master mode
+local function ShowLootMasterPrompt()
+    if hasPrompted then return end
+    hasPrompted = true
+    StaticPopupDialogs["OBISLOOT_LOOTMASTER_PROMPT"] = {
+        text = "Du bist Raidleiter oder Assistent.\nMöchtest du den Loot Master Modus aktivieren?",
+        button1 = "Ja",
+        button2 = "Nein",
+        OnAccept = function()
+            ObisLootAddonDB.isLootMaster = true
+            ObisLootAddon:Print("Loot Master Modus |cff00ff00aktiviert|r")
+            ObisLootAddon:BroadcastLootMaster(true)
+        end,
+        timeout = 0,
+        whileDead = true,
+        hideOnEscape = true,
+        preferredIndex = 3,
+    }
+    StaticPopup_Show("OBISLOOT_LOOTMASTER_PROMPT")
+end
+
 ---Update roster when group composition changes
 function ObisLootAddon:GROUP_ROSTER_UPDATE()
-    if not IsInRaid() then return end
+    if not IsInRaid() then
+        -- Left raid: reset prompt state and disable loot master
+        if wasManager then
+            wasManager = false
+            hasPrompted = false
+            if ObisLootAddonDB.isLootMaster then
+                ObisLootAddonDB.isLootMaster = false
+                self:Print("Loot Master Modus |cffff0000deaktiviert|r (Raid verlassen)")
+            end
+        end
+        return
+    end
 
     local raidId = CheckAndUpdateWeeklyId()
     if not raidId then return end
+
+    -- Check if player became manager and prompt for loot master
+    local isManager = IsPlayerManager()
+    if isManager and not wasManager and not ObisLootAddonDB.isLootMaster then
+        ShowLootMasterPrompt()
+    end
+    wasManager = isManager
 
     local memberList = self:GetRaidMembers()
     for _, member in pairs(memberList) do

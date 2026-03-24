@@ -4,34 +4,35 @@
 local Core = ObisLootAddon.Core
 
 ---Classify an item from START_LOOT_ROLL.
----Equipment/Token = BoP + Epic+ quality. Everything else = cosmetic.
+---Epic+ quality items are relevant loot. Everything else is ignored.
 ---@param rollID integer
----@return boolean isEquipment, string? itemLink, boolean canDisenchant
+---@return boolean isRelevant, string? itemLink
 function ObisLootAddon:ClassifyLootItem(rollID)
-    local _, _, _, quality, bindOnPickup, _, _, canDisenchant = GetLootRollItemInfo(rollID)
+    local _, _, _, quality = GetLootRollItemInfo(rollID)
     local itemLink = GetLootRollItemLink(rollID)
-    if not itemLink then return false, nil, false end
-    if not Core.IsLootRelevant(quality, 4) then return false, nil, false end
-    if not bindOnPickup then return false, itemLink, canDisenchant end
-    return true, itemLink, canDisenchant
+    if not itemLink then return false, nil end
+    if not Core.IsLootRelevant(quality, 4) then return false, nil end
+    return true, itemLink
 end
 
 ---Handle a detected loot roll: classify, auto-act, and add to loot pool.
 ---Called from START_LOOT_ROLL event handler.
 ---@param rollID integer
 function ObisLootAddon:HandleLootRoll(rollID)
-    local isEquipment, itemLink, canDisenchant = self:ClassifyLootItem(rollID)
+    local isRelevant, itemLink = self:ClassifyLootItem(rollID)
     if not itemLink then return end
+    if not isRelevant then return end
 
-    -- Non-equipment items: do nothing, let players use WoW roll UI
-    if not isEquipment then return end
-
-    -- Auto-action for equipment/token items
+    -- Auto-action for epic+ items
     if ObisLootAddonDB.isLootMaster then
-        -- Loot master: auto-roll transmog (lowest priority) to collect
-        if canDisenchant then
+        -- Loot master: auto-roll lowest priority to collect all items
+        -- Prefer transmog > disenchant > greed
+        local _, _, _, _, _, _, canGreed, canDisenchant, _, _, _, _, canTransmog = GetLootRollItemInfo(rollID)
+        if canTransmog then
+            RollOnLoot(rollID, 4) -- Transmog
+        elseif canDisenchant then
             RollOnLoot(rollID, LOOT_ROLL_TYPE_DISENCHANT)
-        else
+        elseif canGreed then
             RollOnLoot(rollID, LOOT_ROLL_TYPE_GREED)
         end
     else
