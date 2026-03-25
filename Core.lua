@@ -156,6 +156,64 @@ function Core.IsLootRelevant(quality, threshold)
     return quality >= threshold
 end
 
+---Class-to-armor-type mapping
+Core.ARMOR_CLASSES = {
+    WARRIOR     = "Plate",
+    PALADIN     = "Plate",
+    DEATHKNIGHT = "Plate",
+    HUNTER      = "Mail",
+    SHAMAN      = "Mail",
+    EVOKER      = "Mail",
+    ROGUE       = "Leather",
+    DRUID       = "Leather",
+    MONK        = "Leather",
+    DEMONHUNTER = "Leather",
+    MAGE        = "Cloth",
+    WARLOCK     = "Cloth",
+    PRIEST      = "Cloth",
+}
+
+---Localized armor subtype patterns (EN + DE)
+Core.ARMOR_PATTERNS = {
+    Plate   = { "Plate", "Platte" },
+    Mail    = { "Mail", "Kette" },
+    Leather = { "Leather", "Leder" },
+    Cloth   = { "Cloth", "Stoff" },
+}
+
+---Check if a class can equip an item based on armor subtype string.
+---Returns true for non-armor items (trinkets, rings, etc.) and unknown classes.
+---@param className string? English class name (e.g. "WARRIOR")
+---@param itemSubType string? Localized item subtype from GetItemInfo
+---@return boolean
+function Core.CheckArmorEligibility(className, itemSubType)
+    if not className or not itemSubType or itemSubType == "" then return true end
+
+    local classArmor = Core.ARMOR_CLASSES[className]
+    if not classArmor then return true end
+
+    local patterns = Core.ARMOR_PATTERNS[classArmor]
+    if not patterns then return true end
+
+    -- Check if it matches this class's armor type
+    for _, pattern in ipairs(patterns) do
+        if itemSubType == pattern then
+            return true
+        end
+    end
+
+    -- Check if it's an armor type at all (if not, it's a trinket/ring — equippable by all)
+    for _, armorGroup in pairs(Core.ARMOR_PATTERNS) do
+        for _, pattern in ipairs(armorGroup) do
+            if itemSubType == pattern then
+                return false -- It IS armor, just not this class's
+            end
+        end
+    end
+
+    return true -- Not an armor-type item
+end
+
 ---Check if gaining one more set piece would complete a set bonus (2pc or 4pc).
 ---@param currentPieces integer
 ---@return boolean

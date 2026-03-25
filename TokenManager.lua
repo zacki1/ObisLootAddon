@@ -180,60 +180,7 @@ end
 function ObisLootAddon:IsClassEligibleForItem(className, itemLink)
     local _, _, _, _, _, _, itemSubType = GetItemInfo(itemLink)
     if not itemSubType then return true end -- Data not loaded yet, assume eligible
-
-    local ARMOR_CLASSES = {
-        -- Plate
-        WARRIOR     = "Plate",
-        PALADIN     = "Plate",
-        DEATHKNIGHT = "Plate",
-        -- Mail
-        HUNTER      = "Mail",
-        SHAMAN      = "Mail",
-        EVOKER      = "Mail",
-        -- Leather
-        ROGUE       = "Leather",
-        DRUID       = "Leather",
-        MONK        = "Leather",
-        DEMONHUNTER = "Leather",
-        -- Cloth
-        MAGE        = "Cloth",
-        WARLOCK     = "Cloth",
-        PRIEST      = "Cloth",
-    }
-
-    local classArmor = ARMOR_CLASSES[className]
-    if not classArmor then return true end
-
-    -- Check if item subtype contains the armor type
-    -- itemSubType is localized, so compare against known patterns
-    -- In German: "Platte", "Kette", "Leder", "Stoff"
-    -- In English: "Plate", "Mail", "Leather", "Cloth"
-    local armorPatterns = {
-        Plate   = { "Plate", "Platte" },
-        Mail    = { "Mail", "Kette" },
-        Leather = { "Leather", "Leder" },
-        Cloth   = { "Cloth", "Stoff" },
-    }
-
-    local patterns = armorPatterns[classArmor]
-    if not patterns then return true end
-
-    for _, pattern in ipairs(patterns) do
-        if itemSubType == pattern then
-            return true
-        end
-    end
-
-    -- If the item isn't any known armor type (e.g. trinket, ring), it's for everyone
-    for _, armorGroup in pairs(armorPatterns) do
-        for _, pattern in ipairs(armorGroup) do
-            if itemSubType == pattern then
-                return false -- It IS an armor type, just not this class's
-            end
-        end
-    end
-
-    return true -- Not an armor-type item (trinket, ring, etc.)
+    return self.Core.CheckArmorEligibility(className, itemSubType)
 end
 
 ---@param currentPieces integer

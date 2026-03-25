@@ -382,6 +382,50 @@ test("5+ pieces: no bonus to complete", function()
     assertFalse(Core.HasSetBonusPriority(5))
 end)
 
+
+-- ===================== CheckArmorEligibility =====================
+print("\n=== CheckArmorEligibility ===")
+
+test("Warrior can equip Plate", function()
+    assertTrue(Core.CheckArmorEligibility("WARRIOR", "Plate"))
+end)
+
+test("Warrior can equip Platte (German)", function()
+    assertTrue(Core.CheckArmorEligibility("WARRIOR", "Platte"))
+end)
+
+test("Warrior cannot equip Leather", function()
+    assertFalse(Core.CheckArmorEligibility("WARRIOR", "Leather"))
+end)
+
+test("Mage can equip Cloth", function()
+    assertTrue(Core.CheckArmorEligibility("MAGE", "Cloth"))
+end)
+
+test("Mage can equip Stoff (German)", function()
+    assertTrue(Core.CheckArmorEligibility("MAGE", "Stoff"))
+end)
+
+test("any class can equip non-armor (Miscellaneous)", function()
+    assertTrue(Core.CheckArmorEligibility("WARRIOR", "Miscellaneous"))
+end)
+
+test("unknown class returns true (safe fallback)", function()
+    assertTrue(Core.CheckArmorEligibility("BARD", "Plate"))
+end)
+
+test("nil className returns true", function()
+    assertTrue(Core.CheckArmorEligibility(nil, "Plate"))
+end)
+
+test("empty itemSubType returns true", function()
+    assertTrue(Core.CheckArmorEligibility("WARRIOR", ""))
+end)
+
+test("nil itemSubType returns true", function()
+    assertTrue(Core.CheckArmorEligibility("WARRIOR", nil))
+end)
+
 -- ===================== SUMMARY =====================
 print(string.format("\n=== Results: %d/%d passed, %d failed ===\n", passed, total, failed))
 if failed > 0 then os.exit(1) end
