@@ -165,7 +165,7 @@ local function GetWeeklyId()
 
     local now = GetServerTime()
     local secondsUntilReset = C_DateAndTime.GetSecondsUntilWeeklyReset()
-    local weekStart = now + secondsUntilReset - (7 * 24 * 60 * 60)
+    local weekStart = Core.ComputeWeekStart(now, secondsUntilReset)
     return date("W-%Y-%m-%d", weekStart)
 end
 

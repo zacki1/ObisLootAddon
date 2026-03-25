@@ -240,6 +240,14 @@ function Core.BuildPreRollSummary(preSelections)
     return table.concat(parts, ", ")
 end
 
+---Compute the timestamp of the start of the current WoW weekly reset period.
+---@param serverTime integer Current server time (epoch seconds)
+---@param secondsUntilReset integer Seconds until the next weekly reset
+---@return integer weekStart Epoch timestamp of when this reset week began
+function Core.ComputeWeekStart(serverTime, secondsUntilReset)
+    return serverTime + secondsUntilReset - (7 * 24 * 60 * 60)
+end
+
 -- Attach to addon in WoW environment
 if ObisLootAddon then
     ObisLootAddon.Core = Core

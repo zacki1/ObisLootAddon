@@ -422,6 +422,32 @@ test("unknown selection key is silently ignored", function()
     assertEqual(Core.BuildPreRollSummary(sel), "1 MS")
 end)
 
+-- ===================== ComputeWeekStart =====================
+print("\n=== ComputeWeekStart ===")
+
+test("known timestamp mid-week", function()
+    local serverTime = 1742900000
+    local sixDays = 6 * 24 * 60 * 60
+    local expected = serverTime + sixDays - (7 * 24 * 60 * 60)
+    assertEqual(Core.ComputeWeekStart(serverTime, sixDays), expected)
+end)
+
+test("just after reset (secondsUntilReset ~ 7 days)", function()
+    local serverTime = 1742900000
+    local almostSevenDays = 7 * 24 * 60 * 60 - 60
+    local expected = serverTime + almostSevenDays - (7 * 24 * 60 * 60)
+    assertEqual(Core.ComputeWeekStart(serverTime, almostSevenDays), expected)
+    assertTrue(expected < serverTime, "weekStart before serverTime")
+end)
+
+test("just before reset (secondsUntilReset ~ 0)", function()
+    local serverTime = 1742900000
+    local almostZero = 60
+    local expected = serverTime + almostZero - (7 * 24 * 60 * 60)
+    assertEqual(Core.ComputeWeekStart(serverTime, almostZero), expected)
+    assertTrue(serverTime - expected > 6 * 24 * 60 * 60, "weekStart ~7 days ago")
+end)
+
 -- ===================== CheckArmorEligibility =====================
 print("\n=== CheckArmorEligibility ===")
 
