@@ -355,6 +355,33 @@ test("nil quality returns false", function()
     assertFalse(Core.IsLootRelevant(nil, 4))
 end)
 
+-- ===================== HasSetBonusPriority =====================
+print("\n=== HasSetBonusPriority ===")
+
+test("0 pieces: no bonus to complete", function()
+    assertFalse(Core.HasSetBonusPriority(0))
+end)
+
+test("1 piece: completing 2pc", function()
+    assertTrue(Core.HasSetBonusPriority(1))
+end)
+
+test("2 pieces: already have 2pc, not at 4pc threshold", function()
+    assertFalse(Core.HasSetBonusPriority(2))
+end)
+
+test("3 pieces: completing 4pc", function()
+    assertTrue(Core.HasSetBonusPriority(3))
+end)
+
+test("4 pieces: already have 4pc", function()
+    assertFalse(Core.HasSetBonusPriority(4))
+end)
+
+test("5+ pieces: no bonus to complete", function()
+    assertFalse(Core.HasSetBonusPriority(5))
+end)
+
 -- ===================== SUMMARY =====================
 print(string.format("\n=== Results: %d/%d passed, %d failed ===\n", passed, total, failed))
 if failed > 0 then os.exit(1) end

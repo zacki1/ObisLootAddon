@@ -236,10 +236,8 @@ function ObisLootAddon:IsClassEligibleForItem(className, itemLink)
     return true -- Not an armor-type item (trinket, ring, etc.)
 end
 
----Get the set bonus priority for a player based on their current set pieces.
----Players with 1 or 3 pieces get priority (completing 2pc or 4pc).
 ---@param currentPieces integer
----@return boolean hasPriority
+---@return boolean
 function ObisLootAddon:HasSetBonusPriority(currentPieces)
-    return currentPieces == 1 or currentPieces == 3
+    return self.Core.HasSetBonusPriority(currentPieces)
 end

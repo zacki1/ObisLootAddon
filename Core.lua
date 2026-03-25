@@ -156,6 +156,13 @@ function Core.IsLootRelevant(quality, threshold)
     return quality >= threshold
 end
 
+---Check if gaining one more set piece would complete a set bonus (2pc or 4pc).
+---@param currentPieces integer
+---@return boolean
+function Core.HasSetBonusPriority(currentPieces)
+    return currentPieces == 1 or currentPieces == 3
+end
+
 -- Attach to addon in WoW environment
 if ObisLootAddon then
     ObisLootAddon.Core = Core
