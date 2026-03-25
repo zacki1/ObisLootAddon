@@ -17,7 +17,7 @@
 ---@field rolls roll[]
 ---@field gewinner roll[]
 ---@field traded {[string]: string}?
----@field isToken boolean?
+---@field isToken boolean
 
 ---@class itemDict<itemLink, itemroll>: { [string]: itemRoll}
 
@@ -62,7 +62,7 @@
 ---@field rollIDs integer[]
 ---@field count integer
 ---@field preSelections {[string]: string}
----@field isToken boolean?
+---@field isToken boolean
 ---@field setName string?
 ---@field tokenInfo {[string]: tokenPlayerInfo}?
 

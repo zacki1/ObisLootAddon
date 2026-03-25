@@ -325,10 +325,14 @@ local function Commands(msg)
         count = tonumber(count) or 1
         -- Add to loot pool if not already there (e.g. manual /ola post outside boss loot)
         if not ObisLootAddon.lootPool[item] then
+            local isToken, setName = ObisLootAddon:IsSetItem(item)
             ObisLootAddon.lootPool[item] = {
                 rollIDs = {},
                 count = count,
                 preSelections = {},
+                isToken = isToken,
+                setName = setName,
+                tokenInfo = {},
             }
         end
         ObisLootAddon:StartLootRoll(item)

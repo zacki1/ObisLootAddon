@@ -49,15 +49,12 @@ end
 ---@param rollID integer
 function ObisLootAddon:AddToLootPool(itemLink, rollID)
     if not self.lootPool[itemLink] then
-        local isToken, setName = false, nil
-        if ObisLootAddonDB.tokenHandling then
-            isToken, setName = self:IsSetItem(itemLink)
-        end
+        local isToken, setName = self:IsSetItem(itemLink)
         self.lootPool[itemLink] = {
             rollIDs = { rollID },
             count = 1,
             preSelections = {},
-            isToken = isToken or nil,
+            isToken = isToken,
             setName = setName,
             tokenInfo = {},
         }
