@@ -12,19 +12,7 @@ local expandedItems = {} -- tracks which items are expanded
 ---@param preSelections {[string]: string}
 ---@return string
 local function BuildSummary(preSelections)
-    local counts = { mainspec = 0, offspec = 0, transmog = 0, pass = 0 }
-    for _, sel in pairs(preSelections) do
-        if counts[sel] then
-            counts[sel] = counts[sel] + 1
-        end
-    end
-    local parts = {}
-    if counts.mainspec > 0 then table.insert(parts, counts.mainspec .. " MS") end
-    if counts.offspec > 0 then table.insert(parts, counts.offspec .. " OS") end
-    if counts.transmog > 0 then table.insert(parts, counts.transmog .. " TMog") end
-    if counts.pass > 0 then table.insert(parts, counts.pass .. " Pass") end
-    if #parts == 0 then return "" end
-    return table.concat(parts, ", ")
+    return Core.BuildPreRollSummary(preSelections)
 end
 
 ---Build the expanded detail text with class-colored names grouped by selection.

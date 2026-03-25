@@ -383,6 +383,45 @@ test("5+ pieces: no bonus to complete", function()
 end)
 
 
+-- ===================== BuildPreRollSummary =====================
+print("\n=== BuildPreRollSummary ===")
+
+test("empty selections returns empty string", function()
+    assertEqual(Core.BuildPreRollSummary({}), "")
+end)
+
+test("single mainspec", function()
+    assertEqual(Core.BuildPreRollSummary({ ["guid-A"] = "mainspec" }), "1 MS")
+end)
+
+test("mixed selections", function()
+    local sel = {
+        ["guid-A"] = "mainspec",
+        ["guid-B"] = "mainspec",
+        ["guid-C"] = "offspec",
+        ["guid-D"] = "transmog",
+    }
+    assertEqual(Core.BuildPreRollSummary(sel), "2 MS, 1 OS, 1 TMog")
+end)
+
+test("all pass", function()
+    local sel = {
+        ["guid-A"] = "pass",
+        ["guid-B"] = "pass",
+        ["guid-C"] = "pass",
+        ["guid-D"] = "pass",
+    }
+    assertEqual(Core.BuildPreRollSummary(sel), "4 Pass")
+end)
+
+test("unknown selection key is silently ignored", function()
+    local sel = {
+        ["guid-A"] = "mainspec",
+        ["guid-B"] = "bogus",
+    }
+    assertEqual(Core.BuildPreRollSummary(sel), "1 MS")
+end)
+
 -- ===================== CheckArmorEligibility =====================
 print("\n=== CheckArmorEligibility ===")
 
