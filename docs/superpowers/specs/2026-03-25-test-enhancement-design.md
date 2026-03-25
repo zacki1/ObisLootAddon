@@ -2,7 +2,7 @@
 
 ## Goal
 
-Extract pure logic currently embedded in WoW-dependent files into Core.lua so it can be tested standalone. Add ~25 new test cases covering token handling, armor eligibility, pre-roll summaries, and weekly reset calculation.
+Extract pure logic currently embedded in WoW-dependent files into Core.lua so it can be tested standalone. Add ~35 new test cases covering token handling, armor eligibility, pre-roll summaries, and weekly reset calculation.
 
 ## Approach
 
@@ -55,8 +55,15 @@ Core.ARMOR_PATTERNS = {
 
 Change `isToken` from `boolean?` to `boolean` on the item data model. Always classify items regardless of `tokenHandling` setting. The setting only controls whether `ErmittleGewinner` uses separate pools — the data is always complete.
 
-- `AddToLootPool`: always call `IsSetItem`, store `isToken = true/false`
+- `AddToLootPool`: always call `IsSetItem` (WoW-side), store `isToken = true/false` (remove `isToken or nil`)
 - `GetCountWins` filter param remains `boolean?` (nil = count all)
+- Both `itemRoll.isToken` and `lootPoolEntry.isToken` in classes.lua change from `boolean?` to `boolean`
+- `/ola post` path in Events.lua must also set `isToken = false` when creating manual loot pool entries
+- `StartLootRoll` in LootManager.lua: `self.lootPool[itemLink].isToken or false` naturally works since pool now stores `false` instead of `nil`
+
+**Behavioral change in `ErgebnisseAusgeben`:** Currently, non-token items have `isToken = nil`, so `tokenFilter` stays `nil` (count all wins). After the change, non-token items have `isToken = false`, so `tokenFilter = false` (count only non-token wins). This is the intended separate-pools behavior — a bug fix, not a regression.
+
+**SavedVariables backward compat:** Old data may have `isToken = nil`. The `GetCountWins` filter handles this correctly: `(nil == true) == false` is `true`, so old nil-items are counted as non-token items.
 
 ## New Test Cases
 
@@ -67,17 +74,20 @@ Change `isToken` from `boolean?` to `boolean` on the item data model. Always cla
 - Token win doesn't inflate non-token count
 - Mixed items with both token and non-token wins
 
-### ErmittleGewinner with token filter (~3 tests)
+### ErmittleGewinner with token filter (~5 tests)
 - Player with token wins still gets priority on non-token rolls
 - Separate pools: token-heavy player treated as 0 wins for normal items
 - nil filter behaves identically to original (no regression)
+- Single roller wins automatically
+- Three-way tie at same roll value returns all three
 
-### HasSetBonusPriority (~5 tests)
+### HasSetBonusPriority (~6 tests)
 - 0 pieces → false
 - 1 piece → true (completing 2pc)
 - 2 pieces → false
 - 3 pieces → true (completing 4pc)
 - 4 pieces → false
+- 5+ pieces → false (edge case, no bonus to complete)
 
 ### CheckArmorEligibility (~8 tests)
 - Warrior + "Plate" → true
@@ -88,12 +98,14 @@ Change `isToken` from `boolean?` to `boolean` on the item data model. Always cla
 - Any class + non-armor subtype (e.g. "Miscellaneous") → true (trinket/ring)
 - Unknown class → true (safe fallback)
 - nil className → true
+- Empty string itemSubType → true (not an armor type)
 
-### BuildPreRollSummary (~4 tests)
+### BuildPreRollSummary (~5 tests)
 - Empty selections → ""
 - Single mainspec → "1 MS"
 - Mixed selections → "2 MS, 1 OS, 1 TMog"
 - All pass → "4 Pass"
+- Unknown selection key → silently ignored
 
 ### ComputeWeekStart (~3 tests)
 - Known timestamp with known seconds-until-reset → expected week start
@@ -107,7 +119,7 @@ Change `isToken` from `boolean?` to `boolean` on the item data model. Always cla
 | `Core.lua` | Add extracted functions + data tables |
 | `TokenManager.lua` | Replace inline logic with `Core.*` calls |
 | `LootPopup.lua` | Replace local `BuildSummary` with `Core.BuildPreRollSummary` |
-| `Events.lua` | Replace inline week math with `Core.ComputeWeekStart` |
+| `Events.lua` | Replace inline week math with `Core.ComputeWeekStart`; add `isToken = false` in `/ola post` manual pool entry |
 | `LootManager.lua` | Always classify `isToken` (remove conditional) |
-| `classes.lua` | Change `isToken` from `boolean?` to `boolean` |
-| `tests.lua` | Add ~28 new test cases |
+| `classes.lua` | Change `isToken` from `boolean?` to `boolean` on both `itemRoll` and `lootPoolEntry` |
+| `tests.lua` | Add ~35 new test cases; update existing fixtures to include `isToken` fields |
