@@ -175,12 +175,14 @@ print("\n=== GetCountWins ===")
 test("counts wins across multiple items", function()
     local items = {
         ["item1"] = {
+            isToken = false,
             gewinner = {
                 makeRoll(makePlayer("A", "guid-A"), 90, "mainspec"),
                 makeRoll(makePlayer("B", "guid-B"), 80, "mainspec"),
             },
         },
         ["item2"] = {
+            isToken = false,
             gewinner = {
                 makeRoll(makePlayer("A", "guid-A"), 45, "offspec"),
             },
@@ -201,12 +203,87 @@ test("returns 0 for empty gewinner lists", function()
     assertEqual(Core.GetCountWins("guid-A", "mainspec", items), 0)
 end)
 
+test("isToken=true only counts token item wins", function()
+    local items = {
+        ["token1"] = {
+            isToken = true,
+            gewinner = { makeRoll(makePlayer("A", "guid-A"), 90, "mainspec") },
+        },
+        ["normal1"] = {
+            isToken = false,
+            gewinner = { makeRoll(makePlayer("A", "guid-A"), 80, "mainspec") },
+        },
+    }
+    assertEqual(Core.GetCountWins("guid-A", "mainspec", items, true), 1, "only token wins")
+end)
+
+test("isToken=false only counts non-token item wins", function()
+    local items = {
+        ["token1"] = {
+            isToken = true,
+            gewinner = { makeRoll(makePlayer("A", "guid-A"), 90, "mainspec") },
+        },
+        ["normal1"] = {
+            isToken = false,
+            gewinner = { makeRoll(makePlayer("A", "guid-A"), 80, "mainspec") },
+        },
+    }
+    assertEqual(Core.GetCountWins("guid-A", "mainspec", items, false), 1, "only normal wins")
+end)
+
+test("isToken=nil counts all wins (no filter)", function()
+    local items = {
+        ["token1"] = {
+            isToken = true,
+            gewinner = { makeRoll(makePlayer("A", "guid-A"), 90, "mainspec") },
+        },
+        ["normal1"] = {
+            isToken = false,
+            gewinner = { makeRoll(makePlayer("A", "guid-A"), 80, "mainspec") },
+        },
+    }
+    assertEqual(Core.GetCountWins("guid-A", "mainspec", items, nil), 2, "all wins")
+end)
+
+test("token win does not inflate non-token count", function()
+    local items = {
+        ["token1"] = {
+            isToken = true,
+            gewinner = {
+                makeRoll(makePlayer("A", "guid-A"), 90, "mainspec"),
+                makeRoll(makePlayer("A", "guid-A"), 80, "mainspec"),
+            },
+        },
+    }
+    assertEqual(Core.GetCountWins("guid-A", "mainspec", items, false), 0, "no non-token wins")
+end)
+
+test("mixed items counted correctly per filter", function()
+    local items = {
+        ["token1"] = {
+            isToken = true,
+            gewinner = { makeRoll(makePlayer("A", "guid-A"), 90, "mainspec") },
+        },
+        ["token2"] = {
+            isToken = true,
+            gewinner = { makeRoll(makePlayer("A", "guid-A"), 85, "mainspec") },
+        },
+        ["normal1"] = {
+            isToken = false,
+            gewinner = { makeRoll(makePlayer("A", "guid-A"), 70, "mainspec") },
+        },
+    }
+    assertEqual(Core.GetCountWins("guid-A", "mainspec", items, true), 2, "2 token wins")
+    assertEqual(Core.GetCountWins("guid-A", "mainspec", items, false), 1, "1 normal win")
+    assertEqual(Core.GetCountWins("guid-A", "mainspec", items, nil), 3, "3 total")
+end)
+
 
 -- ===================== ErmittleGewinner =====================
 print("\n=== ErmittleGewinner ===")
 
 test("single clear winner", function()
-    local items = { ["item1"] = { gewinner = {} } }
+    local items = { ["item1"] = { isToken = false, gewinner = {} } }
     local rolls = {
         makeRoll(makePlayer("A", "guid-A", true), 95, "mainspec"),
         makeRoll(makePlayer("B", "guid-B", true), 60, "mainspec"),
@@ -218,7 +295,7 @@ test("single clear winner", function()
 end)
 
 test("draw returns both players", function()
-    local items = { ["item1"] = { gewinner = {} } }
+    local items = { ["item1"] = { isToken = false, gewinner = {} } }
     local rolls = {
         makeRoll(makePlayer("A", "guid-A", true), 75, "mainspec"),
         makeRoll(makePlayer("B", "guid-B", true), 75, "mainspec"),
@@ -231,6 +308,7 @@ end)
 test("player with fewer prior wins gets priority", function()
     local items = {
         ["item1"] = {
+            isToken = false,
             gewinner = {
                 makeRoll(makePlayer("A", "guid-A"), 90, "mainspec"),
             },
@@ -247,7 +325,7 @@ test("player with fewer prior wins gets priority", function()
 end)
 
 test("multiple winners for multi-drop", function()
-    local items = { ["item1"] = { gewinner = {} } }
+    local items = { ["item1"] = { isToken = false, gewinner = {} } }
     local rolls = {
         makeRoll(makePlayer("A", "guid-A", true), 95, "mainspec"),
         makeRoll(makePlayer("B", "guid-B", true), 80, "mainspec"),
@@ -261,7 +339,7 @@ test("multiple winners for multi-drop", function()
 end)
 
 test("mainspec winner before offspec", function()
-    local items = { ["item1"] = { gewinner = {} } }
+    local items = { ["item1"] = { isToken = false, gewinner = {} } }
     local rolls = {
         makeRoll(makePlayer("A", "guid-A", true), 30, "mainspec"),
         makeRoll(makePlayer("B", "guid-B", true), 45, "offspec"),
@@ -274,6 +352,90 @@ end)
 test("empty rolls returns empty", function()
     local winners = Core.ErmittleGewinner({}, 1, {})
     assertEqual(#winners, 0)
+end)
+
+test("separate pools: token-heavy player has 0 wins for normal items", function()
+    local items = {
+        ["token1"] = {
+            isToken = true,
+            gewinner = { makeRoll(makePlayer("A", "guid-A"), 95, "mainspec") },
+        },
+        ["token2"] = {
+            isToken = true,
+            gewinner = { makeRoll(makePlayer("A", "guid-A"), 90, "mainspec") },
+        },
+    }
+    local rolls = {
+        makeRoll(makePlayer("A", "guid-A", true), 95, "mainspec"),
+        makeRoll(makePlayer("B", "guid-B", true), 90, "mainspec"),
+    }
+    table.sort(rolls, Core.SortRolls)
+    local winners = Core.ErmittleGewinner(rolls, 1, items, false)
+    assertEqual(#winners, 1)
+    assertEqual(winners[1].player.name, "A", "A wins (token wins don't count)")
+end)
+
+test("nil filter behaves like original (no regression)", function()
+    local items = {
+        ["item1"] = {
+            isToken = false,
+            gewinner = { makeRoll(makePlayer("A", "guid-A"), 90, "mainspec") },
+        },
+    }
+    local rolls = {
+        makeRoll(makePlayer("A", "guid-A", true), 95, "mainspec"),
+        makeRoll(makePlayer("B", "guid-B", true), 90, "mainspec"),
+    }
+    table.sort(rolls, Core.SortRolls)
+    local winners = Core.ErmittleGewinner(rolls, 1, items, nil)
+    assertEqual(#winners, 1)
+    assertEqual(winners[1].player.name, "B", "B wins (A has prior win, nil counts all)")
+end)
+
+test("single roller wins automatically", function()
+    local items = { ["item1"] = { gewinner = {} } }
+    local rolls = {
+        makeRoll(makePlayer("A", "guid-A", true), 42, "mainspec"),
+    }
+    local winners = Core.ErmittleGewinner(rolls, 1, items)
+    assertEqual(#winners, 1)
+    assertEqual(winners[1].player.name, "A")
+end)
+
+test("three-way tie returns first two (adjacent pair logic)", function()
+    local items = { ["item1"] = { gewinner = {} } }
+    local rolls = {
+        makeRoll(makePlayer("A", "guid-A", true), 75, "mainspec"),
+        makeRoll(makePlayer("B", "guid-B", true), 75, "mainspec"),
+        makeRoll(makePlayer("C", "guid-C", true), 75, "mainspec"),
+    }
+    local winners = Core.ErmittleGewinner(rolls, 1, items)
+    assertEqual(#winners, 2, "A and B returned as draw")
+end)
+
+test("token wins give priority for normal items with isToken=false", function()
+    local items = {
+        ["normal1"] = {
+            isToken = false,
+            gewinner = { makeRoll(makePlayer("A", "guid-A"), 90, "mainspec") },
+        },
+        ["token1"] = {
+            isToken = true,
+            gewinner = { makeRoll(makePlayer("B", "guid-B"), 85, "mainspec") },
+        },
+        ["token2"] = {
+            isToken = true,
+            gewinner = { makeRoll(makePlayer("B", "guid-B"), 80, "mainspec") },
+        },
+    }
+    local rolls = {
+        makeRoll(makePlayer("A", "guid-A", true), 95, "mainspec"),
+        makeRoll(makePlayer("B", "guid-B", true), 90, "mainspec"),
+    }
+    table.sort(rolls, Core.SortRolls)
+    local winners = Core.ErmittleGewinner(rolls, 1, items, false)
+    assertEqual(#winners, 1)
+    assertEqual(winners[1].player.name, "B", "B wins (0 normal wins vs A's 1)")
 end)
 
 
