@@ -58,7 +58,7 @@ Change `isToken` from `boolean?` to `boolean` on the item data model. Always cla
 - `AddToLootPool`: always call `IsSetItem` (WoW-side), store `isToken = true/false` (remove `isToken or nil`)
 - `GetCountWins` filter param remains `boolean?` (nil = count all)
 - Both `itemRoll.isToken` and `lootPoolEntry.isToken` in classes.lua change from `boolean?` to `boolean`
-- `/ola post` path in Events.lua must also set `isToken = false` when creating manual loot pool entries
+- `/ola post` path in Events.lua must call `IsSetItem(itemLink)` when creating manual loot pool entries (tokens can be posted manually)
 - `StartLootRoll` in LootManager.lua: `self.lootPool[itemLink].isToken or false` naturally works since pool now stores `false` instead of `nil`
 
 **Behavioral change in `ErgebnisseAusgeben`:** Currently, non-token items have `isToken = nil`, so `tokenFilter` stays `nil` (count all wins). After the change, non-token items have `isToken = false`, so `tokenFilter = false` (count only non-token wins). This is the intended separate-pools behavior — a bug fix, not a regression.
@@ -79,7 +79,7 @@ Change `isToken` from `boolean?` to `boolean` on the item data model. Always cla
 - Separate pools: token-heavy player treated as 0 wins for normal items
 - nil filter behaves identically to original (no regression)
 - Single roller wins automatically
-- Three-way tie at same roll value returns all three
+- Three-way tie at same roll value returns first two (adjacent-pair algorithm, known behavior)
 
 ### HasSetBonusPriority (~6 tests)
 - 0 pieces → false
@@ -119,7 +119,7 @@ Change `isToken` from `boolean?` to `boolean` on the item data model. Always cla
 | `Core.lua` | Add extracted functions + data tables |
 | `TokenManager.lua` | Replace inline logic with `Core.*` calls |
 | `LootPopup.lua` | Replace local `BuildSummary` with `Core.BuildPreRollSummary` |
-| `Events.lua` | Replace inline week math with `Core.ComputeWeekStart`; add `isToken = false` in `/ola post` manual pool entry |
+| `Events.lua` | Replace inline week math with `Core.ComputeWeekStart`; call `IsSetItem` in `/ola post` manual pool entry (tokens can be posted manually too) |
 | `LootManager.lua` | Always classify `isToken` (remove conditional) |
 | `classes.lua` | Change `isToken` from `boolean?` to `boolean` on both `itemRoll` and `lootPoolEntry` |
 | `tests.lua` | Add ~35 new test cases; update existing fixtures to include `isToken` fields |
