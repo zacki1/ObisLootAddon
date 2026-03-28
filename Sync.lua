@@ -186,7 +186,10 @@ function ObisLootAddon:HandleWinnersSync(payload)
             rolls = {},
             gewinner = payload.gewinner,
             traded = payload.traded,
+            bossName = payload.bossName,
         }
+        if not self.currentId.dropOrder then self.currentId.dropOrder = {} end
+        table.insert(self.currentId.dropOrder, payload.itemLink)
     else
         itemData.gewinner = payload.gewinner
         itemData.traded = payload.traded
@@ -319,8 +322,8 @@ function ObisLootAddon:HandleLootMasterSync(payload)
 
     if payload.active then
         -- Another player claimed loot master — deactivate ours
-        if ObisLootAddonDB.isLootMaster then
-            ObisLootAddonDB.isLootMaster = false
+        if ObisLootCharDB.isLootMaster then
+            ObisLootCharDB.isLootMaster = false
             self:Print("Loot Master wurde von " .. payload.playerName .. " übernommen.")
         else
             self:Print(payload.playerName .. " ist jetzt Loot Master.")

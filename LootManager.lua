@@ -24,7 +24,7 @@ function ObisLootAddon:HandleLootRoll(rollID)
     if not isRelevant then return end
 
     -- Auto-action for epic+ items
-    if ObisLootAddonDB.isLootMaster then
+    if ObisLootCharDB.isLootMaster then
         -- Loot master: auto-roll lowest priority to collect all items
         -- Prefer transmog > disenchant > greed
         local _, _, _, _, _, _, canGreed, canDisenchant, _, _, _, _, canTransmog = GetLootRollItemInfo(rollID)
@@ -123,7 +123,9 @@ function ObisLootAddon:StartLootRoll(itemLink)
     self.currentItem = itemLink
     if not self.currentId.items[itemLink] then
         local isToken = self.lootPool[itemLink].isToken or false
-        self.currentId.items[itemLink] = { count = count, gewinner = {}, rolls = {}, isToken = isToken }
+        self.currentId.items[itemLink] = { count = count, gewinner = {}, rolls = {}, isToken = isToken, bossName = self.lastBossName }
+        if not self.currentId.dropOrder then self.currentId.dropOrder = {} end
+        table.insert(self.currentId.dropOrder, itemLink)
     end
 
     -- Post in raid chat and local notification

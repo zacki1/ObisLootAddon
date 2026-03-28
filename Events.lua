@@ -91,7 +91,9 @@ function ObisLootAddon:CHAT_MSG_RAID(event, msg, player)
     self.currentItem = itemLink
     count = tonumber(count) or 1
     if not self.currentId.items[itemLink] then
-        self.currentId.items[itemLink] = { count = count, gewinner = {}, rolls = {} }
+        self.currentId.items[itemLink] = { count = count, gewinner = {}, rolls = {}, bossName = self.lastBossName }
+        if not self.currentId.dropOrder then self.currentId.dropOrder = {} end
+        table.insert(self.currentId.dropOrder, itemLink)
     end
     self:Print("Neues Item aufgezeichnet: " .. itemLink .. (count > 1 and " x" .. count or ""))
     self:UpdateRollDisplay()
@@ -116,7 +118,9 @@ function ObisLootAddon:START_LOOT_ROLL(_, rollID)
 
     -- Track in currentId.items as before
     if not self.currentId.items[itemLink] then
-        self.currentId.items[itemLink] = { count = 1, gewinner = {}, rolls = {} }
+        self.currentId.items[itemLink] = { count = 1, gewinner = {}, rolls = {}, bossName = self.lastBossName }
+        if not self.currentId.dropOrder then self.currentId.dropOrder = {} end
+        table.insert(self.currentId.dropOrder, itemLink)
         self:Print("Boss-Loot erkannt: " .. itemLink)
     else
         self.currentId.items[itemLink].count = self.currentId.items[itemLink].count + 1
@@ -332,6 +336,7 @@ local function Commands(msg)
 
     if cmd == "post" and item then
         count = tonumber(count) or 1
+        ObisLootAddon.lastBossName = nil  -- manual posts have no boss
         -- Add to loot pool if not already there (e.g. manual /ola post outside boss loot)
         if not ObisLootAddon.lootPool[item] then
             local isToken, setName = ObisLootAddon:IsSetItem(item)
