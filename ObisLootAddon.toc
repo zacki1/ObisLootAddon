@@ -5,6 +5,7 @@
 ## Version: 2.1.0
 ## X-Curse-Project-ID: 999999
 ## SavedVariables: ObisLootAddonDB
+## SavedVariablesPerCharacter: ObisLootCharDB
 
 # Libraries
 libs/Ace3/LibStub/LibStub.lua
