@@ -78,6 +78,7 @@ function ObisLootAddon:OnInitialize()
     end
 
     self.currentId = ObisLootCharDB.Ids[0] or self.currentId
+    self.lastBossName = nil
     self:LoadMinimap()
     self:RegisterEvent("GROUP_ROSTER_UPDATE")
     self:RegisterEvent("CHAT_MSG_RAID")
