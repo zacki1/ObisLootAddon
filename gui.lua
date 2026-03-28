@@ -17,51 +17,51 @@ end
 ---@param id id
 ---@param isCurrent boolean
 local function AddItemsToScroll(scroll, id, isCurrent)
-    local lastBoss = false  -- use false to distinguish "not set" from nil
-    local itemOrder = id.dropOrder and #id.dropOrder > 0 and id.dropOrder
+	local lastBoss = false  -- use false to distinguish "not set" from nil
+	local itemOrder = id.dropOrder and #id.dropOrder > 0 and id.dropOrder
 
-    local function addItem(itemLink, data)
-        if type(itemLink) ~= "string" then
-            id.items[itemLink] = nil
-            return
-        end
-        -- Boss heading
-        local boss = data.bossName
-        if boss ~= lastBoss and lastBoss ~= false then
-            -- Transition: insert heading or separator
-            local heading = AceGUI:Create("Heading") --[[@as AceGUIHeading]]
-            heading:SetText(boss or "")
-            heading:SetFullWidth(true)
-            scroll:AddChild(heading)
-        elseif boss and lastBoss == false then
-            -- First item with a boss name
-            local heading = AceGUI:Create("Heading") --[[@as AceGUIHeading]]
-            heading:SetText(boss)
-            heading:SetFullWidth(true)
-            scroll:AddChild(heading)
-        end
-        lastBoss = boss
+	local function addItem(itemLink, data)
+		if type(itemLink) ~= "string" then
+			id.items[itemLink] = nil
+			return
+		end
+		-- Boss heading
+		local boss = data.bossName
+		if boss ~= lastBoss and lastBoss ~= false then
+			-- Transition: insert heading or separator
+			local heading = AceGUI:Create("Heading") --[[@as AceGUIHeading]]
+			heading:SetText(boss or "")
+			heading:SetFullWidth(true)
+			scroll:AddChild(heading)
+		elseif boss and lastBoss == false then
+			-- First item with a boss name
+			local heading = AceGUI:Create("Heading") --[[@as AceGUIHeading]]
+			heading:SetText(boss)
+			heading:SetFullWidth(true)
+			scroll:AddChild(heading)
+		end
+		lastBoss = boss
 
-        if #data.gewinner > 0 then
-            for _, winner in pairs(data.gewinner) do
-                scroll:AddChild(ObisLootAddon:CreateItemListItem(itemLink, winner, isCurrent))
-            end
-        else
-            scroll:AddChild(ObisLootAddon:CreateUnresolvedItem(itemLink, data, isCurrent))
-        end
-    end
+		if #data.gewinner > 0 then
+			for _, winner in pairs(data.gewinner) do
+				scroll:AddChild(ObisLootAddon:CreateItemListItem(itemLink, winner, isCurrent))
+			end
+		else
+			scroll:AddChild(ObisLootAddon:CreateUnresolvedItem(itemLink, data, isCurrent))
+		end
+	end
 
-    if itemOrder then
-        for _, itemLink in ipairs(itemOrder) do
-            local data = id.items[itemLink]
-            if data then addItem(itemLink, data) end
-        end
-    else
-        -- Legacy fallback: no dropOrder
-        for itemLink, data in pairs(id.items) do
-            addItem(itemLink, data)
-        end
-    end
+	if itemOrder then
+		for _, itemLink in ipairs(itemOrder) do
+			local data = id.items[itemLink]
+			if data then addItem(itemLink, data) end
+		end
+	else
+		-- Legacy fallback: no dropOrder
+		for itemLink, data in pairs(id.items) do
+			addItem(itemLink, data)
+		end
+	end
 end
 
 ---Create a list of items — shows roll button for unresolved, winner info for resolved
