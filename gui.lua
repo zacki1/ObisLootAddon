@@ -271,8 +271,9 @@ end
 ---Creates a group for an item that has no winner yet (pending or rolling)
 ---@param itemLink string
 ---@param data itemRoll
+---@param isCurrent boolean
 ---@return AceGUISimpleGroup
-function ObisLootAddon:CreateUnresolvedItem(itemLink, data)
+function ObisLootAddon:CreateUnresolvedItem(itemLink, data, isCurrent)
 	local group = AceGUI:Create("SimpleGroup") --[[@as AceGUISimpleGroup]]
 	local item = Item:CreateFromItemLink(itemLink)
 	group:SetRelativeWidth(1)
@@ -293,17 +294,59 @@ function ObisLootAddon:CreateUnresolvedItem(itemLink, data)
 	end)
 	group:AddChild(itemText)
 
-	if ObisLootAddon:IsManager() then
+	if ObisLootAddon:IsManager() and isCurrent then
+		-- Manual assignment controls
+		local names = ObisLootAddon:GetMemberNamesOfCurrentId()
+
+		local manualRollArt = AceGUI:Create("Dropdown") --[[@as AceGUIDropdown]]
+		manualRollArt:SetLabel("Typ:")
+		manualRollArt:SetRelativeWidth(0.12)
+		manualRollArt:SetList({ "MS", "OS", "TMog" })
+		manualRollArt:SetValue(1)  -- default mainspec
+		group:AddChild(manualRollArt)
+
+		local manualPlayer = AceGUI:Create("Dropdown") --[[@as AceGUIDropdown]]
+		manualPlayer:SetLabel("Gewinner:")
+		manualPlayer:SetRelativeWidth(0.20)
+		manualPlayer:SetList(names)
+		manualPlayer:SetCallback("OnValueChanged", function(widget, _, index)
+			local selectedName = widget.list[index]
+			local player = ObisLootAddon:GetPlayer(selectedName)
+			if not player then return end
+
+			-- Prevent duplicate assignment
+			for _, w in ipairs(data.gewinner) do
+				if w.player.guid == player.guid then
+					ObisLootAddon:Print("Spieler bereits zugewiesen.")
+					return
+				end
+			end
+
+			local rollArts = { "mainspec", "offspec", "transmog" }
+			local artIndex = manualRollArt:GetValue() or 1
+			table.insert(data.gewinner, {
+				player = player,
+				roll = 0,
+				rollArt = rollArts[artIndex],
+			})
+			ObisLootAddon:SaveId()
+			ObisLootAddon:BroadcastWinners(itemLink)
+			ObisLootAddon:ToggleMainFrame()
+			ObisLootAddon:ToggleMainFrame()
+		end)
+		group:AddChild(manualPlayer)
+
+		-- Roll starten button
 		local isRolling = self.currentItem == itemLink
 		if isRolling then
 			local label = AceGUI:Create("Label") --[[@as AceGUILabel]]
 			label:SetText("|cffffcc00Würfeln läuft...|r")
-			label:SetRelativeWidth(0.5)
+			label:SetRelativeWidth(0.18)
 			group:AddChild(label)
 		else
 			local rollBtn = AceGUI:Create("Button") --[[@as AceGUIButton]]
 			rollBtn:SetText("Roll starten")
-			rollBtn:SetRelativeWidth(0.5)
+			rollBtn:SetRelativeWidth(0.18)
 			rollBtn:SetCallback("OnClick", function()
 				self.currentItem = itemLink
 				self.currentId.items[itemLink].rolls = {}
@@ -314,6 +357,7 @@ function ObisLootAddon:CreateUnresolvedItem(itemLink, data)
 			group:AddChild(rollBtn)
 		end
 	else
+		-- Non-manager or historical: just show status
 		local label = AceGUI:Create("Label") --[[@as AceGUILabel]]
 		if self.currentItem == itemLink then
 			label:SetText("|cffffcc00Würfeln läuft...|r")
