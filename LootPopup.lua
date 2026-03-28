@@ -101,7 +101,7 @@ local function CreateItemRow(itemLink, poolEntry)
 
     -- Check eligibility for tokens: disable MS/OS if player can't equip
     local eligible = true
-    if poolEntry.isToken and ObisLootAddonDB.tokenHandling then
+    if poolEntry.isToken and ObisLootCharDB.tokenHandling then
         eligible = IsEquippableItem(itemLink)
     end
 
@@ -209,6 +209,28 @@ function ObisLootAddon:UpdateLootPopup()
         end)
 ---@diagnostic disable-next-line: invisible
         PopupFrame.statustext:GetParent():Hide()
+
+        -- AceGUI Frame drag-resize updates native frame dimensions (via anchors)
+        -- but never calls SetWidth/DoLayout, leaving scroll content.width stale.
+        -- Debounce a full layout cascade to once per frame after resize.
+        local layoutPending = false
+---@diagnostic disable-next-line: invisible
+        PopupFrame.frame:HookScript("OnSizeChanged", function()
+            if not layoutPending then
+                layoutPending = true
+                C_Timer.After(0, function()
+                    layoutPending = false
+                    if PopupFrame then
+---@diagnostic disable-next-line: undefined-field
+                        PopupFrame:DoLayout()
+---@diagnostic disable-next-line: invisible
+                        local child = PopupFrame.children and PopupFrame.children[1]
+---@diagnostic disable-next-line: undefined-field
+                        if child and child.DoLayout then child:DoLayout() end
+                    end
+                end)
+            end
+        end)
     end
 
     -- Clear and rebuild content
@@ -219,13 +241,40 @@ function ObisLootAddon:UpdateLootPopup()
     scroll:SetFullWidth(true)
     scroll:SetFullHeight(true)
 
-    for itemLink, poolEntry in pairs(self.lootPool) do
-        scroll:AddChild(CreateItemRow(itemLink, poolEntry))
+    local itemOrder = self.currentId.dropOrder and #self.currentId.dropOrder > 0 and self.currentId.dropOrder
+    local lastBoss = false
 
-        -- Separator between items
-        local sep = AceGUI:Create("Heading") --[[@as AceGUIHeading]]
-        sep:SetFullWidth(true)
-        scroll:AddChild(sep)
+    local function addPoolItem(itemLink)
+        local poolEntry = self.lootPool[itemLink]
+        if not poolEntry then return end
+
+        -- Boss heading
+        local itemData = self.currentId.items[itemLink]
+        local boss = itemData and itemData.bossName
+        if boss ~= lastBoss and lastBoss ~= false then
+            local heading = AceGUI:Create("Heading") --[[@as AceGUIHeading]]
+            heading:SetText(boss or "")
+            heading:SetFullWidth(true)
+            scroll:AddChild(heading)
+        elseif boss and lastBoss == false then
+            local heading = AceGUI:Create("Heading") --[[@as AceGUIHeading]]
+            heading:SetText(boss)
+            heading:SetFullWidth(true)
+            scroll:AddChild(heading)
+        end
+        lastBoss = boss
+
+        scroll:AddChild(CreateItemRow(itemLink, poolEntry))
+    end
+
+    if itemOrder then
+        for _, itemLink in ipairs(itemOrder) do
+            addPoolItem(itemLink)
+        end
+    else
+        for itemLink, _ in pairs(self.lootPool) do
+            addPoolItem(itemLink)
+        end
     end
 
     PopupFrame:AddChild(scroll)
