@@ -66,9 +66,7 @@ function ObisLootAddon:ErgebnisseAusgeben()
         SendChatMessage("Unentschieden! Bitte \"/ola reroll\" ausführen", "RAID")
     else
         SendChatMessage("Fehler beim ermitteln der Gewinner", "RAID")
-        if self.currentItem then
-            self.currentId.items[self.currentItem] = nil
-        end
+        -- Item stays with empty gewinner and rolls intact for reroll or manual assignment
     end
 end
 
@@ -359,9 +357,15 @@ local function Commands(msg)
 
     elseif cmd == "reroll" then
         SendChatMessage("Reroll für: " .. ObisLootAddon.currentItem, "RAID")
-        local origCount = ObisLootAddon.currentId.items[ObisLootAddon.currentItem].count
-        ObisLootAddon.rerollArchive[ObisLootAddon.currentItem] = ObisLootAddon.currentId.items[ObisLootAddon.currentItem]
-        ObisLootAddon.currentId.items[ObisLootAddon.currentItem] = { count = origCount, gewinner = {}, rolls = {} }
+        local origItem = ObisLootAddon.currentId.items[ObisLootAddon.currentItem]
+        ObisLootAddon.rerollArchive[ObisLootAddon.currentItem] = origItem
+        ObisLootAddon.currentId.items[ObisLootAddon.currentItem] = {
+            count = origItem.count,
+            gewinner = {},
+            rolls = {},
+            isToken = origItem.isToken,
+            bossName = origItem.bossName,
+        }
         IsReroll = true
         ObisLootAddon:RegisterEvent("CHAT_MSG_SYSTEM")
 
