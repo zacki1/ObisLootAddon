@@ -12,32 +12,68 @@ function ObisLootAddon:CreateMainFrame()
 	frame.statustext:GetParent():Hide()
 	return frame
 end
----Add items from a single id to a scroll container
+---Add items from a single id to a scroll container, in drop order with boss headings
 ---@param scroll AceGUIScrollFrame
 ---@param id id
-local function AddItemsToScroll(scroll, id)
-	for itemLink, data in pairs(id.items) do
-		if type(itemLink) ~= "string" then
-			id.items[itemLink] = nil
-		elseif #data.gewinner > 0 then
-			for _, winner in pairs(data.gewinner) do
-				scroll:AddChild(ObisLootAddon:CreateItemListItem(itemLink, winner))
-			end
-		else
-			scroll:AddChild(ObisLootAddon:CreateUnresolvedItem(itemLink, data))
-		end
-	end
+---@param isCurrent boolean
+local function AddItemsToScroll(scroll, id, isCurrent)
+    local lastBoss = false  -- use false to distinguish "not set" from nil
+    local itemOrder = id.dropOrder and #id.dropOrder > 0 and id.dropOrder
+
+    local function addItem(itemLink, data)
+        if type(itemLink) ~= "string" then
+            id.items[itemLink] = nil
+            return
+        end
+        -- Boss heading
+        local boss = data.bossName
+        if boss ~= lastBoss and lastBoss ~= false then
+            -- Transition: insert heading or separator
+            local heading = AceGUI:Create("Heading") --[[@as AceGUIHeading]]
+            heading:SetText(boss or "")
+            heading:SetFullWidth(true)
+            scroll:AddChild(heading)
+        elseif boss and lastBoss == false then
+            -- First item with a boss name
+            local heading = AceGUI:Create("Heading") --[[@as AceGUIHeading]]
+            heading:SetText(boss)
+            heading:SetFullWidth(true)
+            scroll:AddChild(heading)
+        end
+        lastBoss = boss
+
+        if #data.gewinner > 0 then
+            for _, winner in pairs(data.gewinner) do
+                scroll:AddChild(ObisLootAddon:CreateItemListItem(itemLink, winner, isCurrent))
+            end
+        else
+            scroll:AddChild(ObisLootAddon:CreateUnresolvedItem(itemLink, data, isCurrent))
+        end
+    end
+
+    if itemOrder then
+        for _, itemLink in ipairs(itemOrder) do
+            local data = id.items[itemLink]
+            if data then addItem(itemLink, data) end
+        end
+    else
+        -- Legacy fallback: no dropOrder
+        for itemLink, data in pairs(id.items) do
+            addItem(itemLink, data)
+        end
+    end
 end
 
 ---Create a list of items — shows roll button for unresolved, winner info for resolved
 ---@param id id
+---@param isCurrent boolean
 ---@return AceGUIContainer
-function ObisLootAddon:CreateItemList(id)
+function ObisLootAddon:CreateItemList(id, isCurrent)
 	local scroll = AceGUI:Create("ScrollFrame") --[[@as AceGUIScrollFrame]]
 	scroll:SetLayout("Flow")
 	scroll:SetFullWidth(true)
 	scroll:SetFullHeight(true)
-	AddItemsToScroll(scroll, id)
+	AddItemsToScroll(scroll, id, isCurrent or false)
 	return scroll
 end
 
@@ -55,17 +91,17 @@ function ObisLootAddon:CreateAllRaidsList()
 		heading:SetText(self.currentId.raidId .. " (aktuell)")
 		heading:SetFullWidth(true)
 		scroll:AddChild(heading)
-		AddItemsToScroll(scroll, self.currentId)
+		AddItemsToScroll(scroll, self.currentId, true)
 	end
 
 	-- Past raids
-	for raidId, id in pairs(ObisLootAddonDB.History or {}) do
+	for raidId, id in pairs(ObisLootCharDB.History or {}) do
 		if raidId ~= (self.currentId.raidId or "") and next(id.items) then
 			local heading = AceGUI:Create("Heading") --[[@as AceGUIHeading]]
 			heading:SetText(raidId)
 			heading:SetFullWidth(true)
 			scroll:AddChild(heading)
-			AddItemsToScroll(scroll, id)
+			AddItemsToScroll(scroll, id, false)
 		end
 	end
 
@@ -75,7 +111,7 @@ end
 local function ChangeWinner(widget, event, index)
 	local item = widget:GetUserData("item")
 	local gewinner = widget:GetUserData("winner")
-	for _, winner in pairs(ObisLootAddonDB.Ids[0].items[item].gewinner) do
+	for _, winner in pairs(ObisLootCharDB.Ids[0].items[item].gewinner) do
 		if winner.player.guid == gewinner.player.guid then
 			winner.player = ObisLootAddon:GetPlayer(widget.list[index])
 		end
@@ -274,7 +310,7 @@ function ObisLootAddon:ToggleMainFrame()
             table.insert(historyOrder, self.currentId.raidId)
         end
         -- Past raids
-        for raidId, _ in pairs(ObisLootAddonDB.History or {}) do
+        for raidId, _ in pairs(ObisLootCharDB.History or {}) do
             if raidId ~= (self.currentId.raidId or "") then
                 historyList[raidId] = raidId
                 table.insert(historyOrder, raidId)
@@ -296,24 +332,29 @@ function ObisLootAddon:ToggleMainFrame()
             end
         end)
 
-        local contentScroll
+        -- Persistent wrapper: ReleaseChildren() cleans children without removing
+        -- the wrapper itself from MainFrame.children (AceGUI has no RemoveChild).
+        local contentArea = AceGUI:Create("SimpleGroup")--[[@as AceGUISimpleGroup]]
+        contentArea:SetLayout("Fill")
+        contentArea:SetFullWidth(true)
+        contentArea:SetFullHeight(true)
 
         historyDropdown:SetCallback("OnValueChanged", function(_, _, raidId)
-            if contentScroll then contentScroll:Release() end
+            contentArea:ReleaseChildren()
             if raidId == "__ALL__" then
-                contentScroll = self:CreateAllRaidsList()
+                contentArea:AddChild(self:CreateAllRaidsList())
             else
-                local id = ObisLootAddonDB.History[raidId] or self.currentId
-                contentScroll = self:CreateItemList(id)
+                local id = ObisLootCharDB.History[raidId] or self.currentId
+                local isCurrent = (id == self.currentId)
+                contentArea:AddChild(self:CreateItemList(id, isCurrent))
             end
-            MainFrame:AddChild(contentScroll)
         end)
 
         MainFrame:AddChild(historyDropdown)
 
         -- Default: show all raids
-        contentScroll = self:CreateAllRaidsList()
-        MainFrame:AddChild(contentScroll)
+        contentArea:AddChild(self:CreateAllRaidsList())
+        MainFrame:AddChild(contentArea)
     else
         MainFrame:Release()
     end
