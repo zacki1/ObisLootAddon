@@ -96,6 +96,8 @@ function ObisLootAddon:DebugSimulateDraw()
     local tiedRoll = math.random(50, 100)
 
     self.currentItem = itemLink
+    if not self.currentId.dropOrder then self.currentId.dropOrder = {} end
+    table.insert(self.currentId.dropOrder, itemLink)
     self.currentId.items[itemLink] = {
         count = 1,
         gewinner = {},

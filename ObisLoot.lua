@@ -14,6 +14,7 @@ ObisLootAddon.currentId = {
     items = {},
     rerollArchive = {},
     roster = {},
+    dropOrder = {},
 }
 
 ---@class item
@@ -30,9 +31,9 @@ ObisLootAddon.lootPool = {}
 ObisLootAddon.ROLL_PATTERN = "(.+) würfelt. Ergebnis: (%d+) %(1%-(%d+)%)"
 
 function ObisLootAddon:SaveId()
-    ObisLootAddonDB.Ids[self.currentId.id] = self.currentId
+    ObisLootCharDB.Ids[self.currentId.id] = self.currentId
     if self.currentId.raidId then
-        ObisLootAddonDB.History[self.currentId.raidId] = self.currentId
+        ObisLootCharDB.History[self.currentId.raidId] = self.currentId
     end
 end
 
@@ -43,13 +44,40 @@ function ObisLootAddon:GetInstanceInformation()
 end
 
 function ObisLootAddon:OnInitialize()
+    -- Account-wide DB (MainRoster only)
     if not ObisLootAddonDB then ObisLootAddonDB = {} end
-    if not ObisLootAddonDB.Ids then ObisLootAddonDB.Ids = {} end
     if not ObisLootAddonDB.MainRoster then ObisLootAddonDB.MainRoster = {} end
-    if not ObisLootAddonDB.History then ObisLootAddonDB.History = {} end
-    if ObisLootAddonDB.isLootMaster == nil then ObisLootAddonDB.isLootMaster = false end
-    if ObisLootAddonDB.tokenHandling == nil then ObisLootAddonDB.tokenHandling = false end
-    self.currentId = ObisLootAddonDB.Ids[0] or self.currentId
+
+    -- Per-character DB
+    if not ObisLootCharDB then ObisLootCharDB = {} end
+    if not ObisLootCharDB.Ids then ObisLootCharDB.Ids = {} end
+    if not ObisLootCharDB.History then ObisLootCharDB.History = {} end
+    if ObisLootCharDB.isLootMaster == nil then ObisLootCharDB.isLootMaster = false end
+    if ObisLootCharDB.tokenHandling == nil then ObisLootCharDB.tokenHandling = false end
+
+    -- Migrate legacy data from account-wide DB to per-character DB
+    if ObisLootAddonDB.Ids then
+        for k, v in pairs(ObisLootAddonDB.Ids) do
+            if not ObisLootCharDB.Ids[k] then ObisLootCharDB.Ids[k] = v end
+        end
+        ObisLootAddonDB.Ids = nil
+    end
+    if ObisLootAddonDB.History then
+        for k, v in pairs(ObisLootAddonDB.History) do
+            if not ObisLootCharDB.History[k] then ObisLootCharDB.History[k] = v end
+        end
+        ObisLootAddonDB.History = nil
+    end
+    if ObisLootAddonDB.isLootMaster ~= nil then
+        ObisLootCharDB.isLootMaster = ObisLootAddonDB.isLootMaster
+        ObisLootAddonDB.isLootMaster = nil
+    end
+    if ObisLootAddonDB.tokenHandling ~= nil then
+        ObisLootCharDB.tokenHandling = ObisLootAddonDB.tokenHandling
+        ObisLootAddonDB.tokenHandling = nil
+    end
+
+    self.currentId = ObisLootCharDB.Ids[0] or self.currentId
     self:LoadMinimap()
     self:RegisterEvent("GROUP_ROSTER_UPDATE")
     self:RegisterEvent("CHAT_MSG_RAID")

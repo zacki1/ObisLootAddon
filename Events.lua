@@ -47,7 +47,7 @@ function ObisLootAddon:ErgebnisseAusgeben()
     local itemData = self.currentId.items[self.currentItem]
     table.sort(itemData.rolls, Core.SortRolls)
     local tokenFilter = nil
-    if ObisLootAddonDB.tokenHandling and itemData.isToken ~= nil then
+    if ObisLootCharDB.tokenHandling and itemData.isToken ~= nil then
         tokenFilter = itemData.isToken
     end
     local gewinner = Core.ErmittleGewinner(itemData.rolls, itemData.count, self.currentId.items, tokenFilter)
@@ -179,11 +179,11 @@ local function CheckAndUpdateWeeklyId()
     if ObisLootAddon.currentId.raidId ~= weeklyId then
         -- Save current if it has data
         if ObisLootAddon.currentId.raidId then
-            ObisLootAddonDB.History[ObisLootAddon.currentId.raidId] = ObisLootAddon.currentId
+            ObisLootCharDB.History[ObisLootAddon.currentId.raidId] = ObisLootAddon.currentId
         end
         -- Resume existing or create new
-        if ObisLootAddonDB.History[weeklyId] then
-            ObisLootAddon.currentId = ObisLootAddonDB.History[weeklyId]
+        if ObisLootCharDB.History[weeklyId] then
+            ObisLootAddon.currentId = ObisLootCharDB.History[weeklyId]
         else
             ObisLootAddon.currentId = {
                 id = 0,
@@ -191,9 +191,10 @@ local function CheckAndUpdateWeeklyId()
                 items = {},
                 rerollArchive = {},
                 roster = {},
+                dropOrder = {},
             }
         end
-        ObisLootAddonDB.Ids[0] = ObisLootAddon.currentId
+        ObisLootCharDB.Ids[0] = ObisLootAddon.currentId
         ObisLootAddon:SaveId()
         -- Request winner data from managers
         if not ObisLootAddon:IsManager() then
@@ -216,7 +217,7 @@ local function ShowLootMasterPrompt()
         button1 = "Ja",
         button2 = "Nein",
         OnAccept = function()
-            ObisLootAddonDB.isLootMaster = true
+            ObisLootCharDB.isLootMaster = true
             ObisLootAddon:Print("Loot Master Modus |cff00ff00aktiviert|r")
             ObisLootAddon:BroadcastLootMaster(true)
         end,
@@ -235,8 +236,8 @@ function ObisLootAddon:GROUP_ROSTER_UPDATE()
         if wasManager then
             wasManager = false
             hasPrompted = false
-            if ObisLootAddonDB.isLootMaster then
-                ObisLootAddonDB.isLootMaster = false
+            if ObisLootCharDB.isLootMaster then
+                ObisLootCharDB.isLootMaster = false
                 self:Print("Loot Master Modus |cffff0000deaktiviert|r (Raid verlassen)")
             end
         end
@@ -248,7 +249,7 @@ function ObisLootAddon:GROUP_ROSTER_UPDATE()
 
     -- Check if player became manager and prompt for loot master
     local isManager = IsPlayerManager()
-    if isManager and not wasManager and not ObisLootAddonDB.isLootMaster then
+    if isManager and not wasManager and not ObisLootCharDB.isLootMaster then
         ShowLootMasterPrompt()
     end
     wasManager = isManager
@@ -298,13 +299,13 @@ function ObisLootAddon:GetMemberNamesOfCurrentId()
         player = self:GetPlayer(player.guid)
         table.insert(names, player:GetColoredName())
     end
-    return names
+    return Core.SortColoredNames(names)
 end
 
 ---Print roll list to raid chat
 ---@param item string
 function ObisLootAddon:PrintListInChat(item)
-    local list = ObisLootAddonDB.Ids[0].items[item].rolls
+    local list = ObisLootCharDB.Ids[0].items[item].rolls
     for i, roll in pairs(list) do
         SendChatMessage(i .. ". " .. roll.player.name .. " mit " .. roll.roll .. " " .. roll.rollArt, "RAID")
     end
@@ -352,14 +353,15 @@ local function Commands(msg)
         ObisLootAddon:RegisterEvent("CHAT_MSG_SYSTEM")
 
     elseif cmd == "reset" then
-        table.wipe(ObisLootAddonDB.Ids)
+        table.wipe(ObisLootCharDB.Ids)
         ObisLootAddon.currentId = {
             id = 0,
             items = {},
             rerollArchive = {},
             roster = {},
+            dropOrder = {},
         }
-        ObisLootAddonDB.Ids[0] = ObisLootAddon.currentId
+        ObisLootCharDB.Ids[0] = ObisLootAddon.currentId
 
     elseif cmd == "dump" then
         DevTools_Dump(ObisLootAddon.currentId)
@@ -393,17 +395,17 @@ local function Commands(msg)
         end
 
     elseif cmd == "lootmaster" then
-        ObisLootAddonDB.isLootMaster = not ObisLootAddonDB.isLootMaster
-        if ObisLootAddonDB.isLootMaster then
+        ObisLootCharDB.isLootMaster = not ObisLootCharDB.isLootMaster
+        if ObisLootCharDB.isLootMaster then
             ObisLootAddon:Print("Loot Master Modus |cff00ff00aktiviert|r")
         else
             ObisLootAddon:Print("Loot Master Modus |cffff0000deaktiviert|r")
         end
-        ObisLootAddon:BroadcastLootMaster(ObisLootAddonDB.isLootMaster)
+        ObisLootAddon:BroadcastLootMaster(ObisLootCharDB.isLootMaster)
 
     elseif cmd == "token" then
-        ObisLootAddonDB.tokenHandling = not ObisLootAddonDB.tokenHandling
-        if ObisLootAddonDB.tokenHandling then
+        ObisLootCharDB.tokenHandling = not ObisLootCharDB.tokenHandling
+        if ObisLootCharDB.tokenHandling then
             ObisLootAddon:Print("Set-Token Sonderbehandlung |cff00ff00aktiviert|r")
         else
             ObisLootAddon:Print("Set-Token Sonderbehandlung |cffff0000deaktiviert|r")
