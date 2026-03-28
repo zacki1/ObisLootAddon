@@ -120,17 +120,33 @@ local function ChangeWinner(widget, event, index)
 	ObisLootAddon:BroadcastWinners(item)
 end
 
+local ROLL_ART_LIST = { "mainspec", "offspec", "transmog" }
+local ROLL_ART_LABELS = { "MS", "OS", "TMog" }
+
+local function ChangeRollArt(widget, event, index)
+	local item = widget:GetUserData("item")
+	local gewinner = widget:GetUserData("winner")
+	for _, winner in pairs(ObisLootCharDB.Ids[0].items[item].gewinner) do
+		if winner.player.guid == gewinner.player.guid then
+			winner.rollArt = ROLL_ART_LIST[index]
+		end
+	end
+	ObisLootAddon:SaveId()
+	ObisLootAddon:BroadcastWinners(item)
+end
+
 ---Creates a group widget with the item and the winner
 ---@param itemLink string
 ---@param gewinner roll
+---@param isCurrent boolean
 ---@return AceGUISimpleGroup
-function ObisLootAddon:CreateItemListItem(itemLink, gewinner)
+function ObisLootAddon:CreateItemListItem(itemLink, gewinner, isCurrent)
 	local group = AceGUI:Create("SimpleGroup") --[[@as AceGUISimpleGroup]]
 	local item = Item:CreateFromItemLink(itemLink)
 	local itemText = AceGUI:Create("InteractiveLabel") --[[@as AceGUIInteractiveLabel]]
 	group:SetRelativeWidth(1)
 	group:SetLayout("Flow")
-	itemText:SetRelativeWidth(0.33)
+	itemText:SetRelativeWidth(0.24)
 	itemText:SetImage(item:GetItemIcon() --[[@as number]])
 	itemText:SetText(itemLink)
 	itemText:SetFullHeight(false)
@@ -148,12 +164,13 @@ function ObisLootAddon:CreateItemListItem(itemLink, gewinner)
 	local player = ObisLootAddon:GetPlayer(gewinner.player.guid)
 	local names = ObisLootAddon:GetMemberNamesOfCurrentId()
 	playerText:SetLabel("Gewinner: ")
+	playerText:SetRelativeWidth(0.24)
 	playerText:SetUserData("item", itemLink)
 	playerText:SetUserData("winner", gewinner)
 	playerText:SetText(player:GetColoredName())
 	playerText:SetList(names)
 	playerText:SetCallback("OnValueChanged", ChangeWinner)
-	if not ObisLootAddon:IsManager() then
+	if not ObisLootAddon:IsManager() or not isCurrent then
 		playerText:SetDisabled(true)
 	end
 
@@ -172,8 +189,27 @@ function ObisLootAddon:CreateItemListItem(itemLink, gewinner)
 		end
 	end)
 
+	local rollArtDropdown = AceGUI:Create("Dropdown") --[[@as AceGUIDropdown]]
+	rollArtDropdown:SetLabel("Typ:")
+	rollArtDropdown:SetRelativeWidth(0.14)
+	rollArtDropdown:SetUserData("item", itemLink)
+	rollArtDropdown:SetUserData("winner", gewinner)
+	rollArtDropdown:SetList(ROLL_ART_LABELS)
+	-- Set current value
+	for i, art in ipairs(ROLL_ART_LIST) do
+		if art == gewinner.rollArt then
+			rollArtDropdown:SetValue(i)
+			break
+		end
+	end
+	rollArtDropdown:SetCallback("OnValueChanged", ChangeRollArt)
+	if not ObisLootAddon:IsManager() or not isCurrent then
+		rollArtDropdown:SetDisabled(true)
+	end
+
 	local button = AceGUI:Create("Button")--[[@as AceGUIButton]]
 	button:SetText("Rolls ausgeben")
+	button:SetRelativeWidth(0.14)
 	button:SetCallback("OnClick", function() ObisLootAddon:PrintListInChat(itemLink) end)
 	if not ObisLootAddon:IsManager() then
 ---@diagnostic disable-next-line: invisible
@@ -182,6 +218,7 @@ function ObisLootAddon:CreateItemListItem(itemLink, gewinner)
 
 	group:AddChild(itemText)
 	group:AddChild(playerText)
+	group:AddChild(rollArtDropdown)
 	group:AddChild(button)
 
 	-- Trade controls (manager only)
@@ -191,7 +228,7 @@ function ObisLootAddon:CreateItemListItem(itemLink, gewinner)
 		if traded then
 			local tradedLabel = AceGUI:Create("Label")--[[@as AceGUILabel]]
 			tradedLabel:SetText("|cff00ff00Gehandelt|r")
-			tradedLabel:SetRelativeWidth(0.33)
+			tradedLabel:SetRelativeWidth(0.20)
 			group:AddChild(tradedLabel)
 		else
 			local tradeButton = AceGUI:Create("Button")--[[@as AceGUIButton]]
@@ -208,7 +245,7 @@ function ObisLootAddon:CreateItemListItem(itemLink, gewinner)
 			end
 			UpdateRangeText()
 
-			tradeButton:SetRelativeWidth(0.33)
+			tradeButton:SetRelativeWidth(0.20)
 			tradeButton:SetCallback("OnClick", function()
 				ObisLootAddon:StartTrade(winnerName, itemLink)
 			end)
