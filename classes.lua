@@ -18,6 +18,7 @@
 ---@field gewinner roll[]
 ---@field traded {[string]: string}?
 ---@field isToken boolean
+---@field bossName string?          -- encounter name from ENCOUNTER_END
 
 ---@class itemDict<itemLink, itemroll>: { [string]: itemRoll}
 
@@ -28,6 +29,7 @@
 ---@field items itemDict
 ---@field rerollArchive itemDict
 ---@field roster roster
+---@field dropOrder string[]?       -- itemLinks in detection order
 
 ---@class player
 ---@field name string
@@ -44,11 +46,13 @@
 ---@field count integer
 ---@field gewinner roll[]
 ---@field traded {[string]: string}?
+---@field bossName string?           -- NEW: boss name for item creation on receiver
 
 ---@class syncFullPayload
 ---@field type "FULL_SYNC"
 ---@field raidId string
 ---@field items itemDict
+---@field dropOrder string[]?        -- NEW: item display order
 
 ---@class syncRequestPayload
 ---@field type "SYNC_REQUEST"
