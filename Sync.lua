@@ -25,6 +25,7 @@ function ObisLootAddon:BroadcastWinners(itemLink)
         count = itemData.count,
         gewinner = itemData.gewinner,
         traded = itemData.traded,
+        bossName = itemData.bossName,
     }
     self:SendSyncMessage(payload)
 end
@@ -40,6 +41,7 @@ function ObisLootAddon:BroadcastFullSync()
         type = "FULL_SYNC",
         raidId = self.currentId.raidId,
         items = self.currentId.items,
+        dropOrder = self.currentId.dropOrder,
     }
     self:SendSyncMessage(payload)
 end
@@ -214,6 +216,9 @@ function ObisLootAddon:HandleFullSync(payload)
         else
             self.currentId.items[itemLink] = itemData
         end
+    end
+    if payload.dropOrder then
+        self.currentId.dropOrder = payload.dropOrder
     end
     self:SaveId()
     self:UpdateRollDisplay()
