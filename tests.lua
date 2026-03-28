@@ -653,6 +653,61 @@ test("nil itemSubType returns true", function()
     assertTrue(Core.CheckArmorEligibility("WARRIOR", nil))
 end)
 
+-- ===================== SortColoredNames =====================
+print("\n=== SortColoredNames ===")
+
+test("sorts two names alphabetically ignoring color codes", function()
+    local names = {
+        "|cff0000ffZacki|r",
+        "|cffff0000Alice|r",
+    }
+    local sorted = Core.SortColoredNames(names)
+    assertEqual(sorted[1], "|cffff0000Alice|r", "first")
+    assertEqual(sorted[2], "|cff0000ffZacki|r", "second")
+end)
+
+test("already sorted names stay in order", function()
+    local names = {
+        "|cffff0000Alice|r",
+        "|cff00ff00Bob|r",
+        "|cff0000ffCharlie|r",
+    }
+    local sorted = Core.SortColoredNames(names)
+    assertEqual(sorted[1], "|cffff0000Alice|r", "first")
+    assertEqual(sorted[2], "|cff00ff00Bob|r", "second")
+    assertEqual(sorted[3], "|cff0000ffCharlie|r", "third")
+end)
+
+test("sorts case-insensitively", function()
+    local names = {
+        "|cff0000ffzacki|r",
+        "|cffff0000Alice|r",
+    }
+    local sorted = Core.SortColoredNames(names)
+    assertEqual(sorted[1], "|cffff0000Alice|r", "first")
+    assertEqual(sorted[2], "|cff0000ffzacki|r", "second")
+end)
+
+test("does not modify original table", function()
+    local names = {
+        "|cff0000ffZacki|r",
+        "|cffff0000Alice|r",
+    }
+    Core.SortColoredNames(names)
+    assertEqual(names[1], "|cff0000ffZacki|r", "original unchanged")
+end)
+
+test("handles single-element list", function()
+    local names = { "|cffff0000Alice|r" }
+    local sorted = Core.SortColoredNames(names)
+    assertEqual(sorted[1], "|cffff0000Alice|r", "only element")
+end)
+
+test("handles empty list", function()
+    local sorted = Core.SortColoredNames({})
+    assertEqual(#sorted, 0, "empty")
+end)
+
 -- ===================== SUMMARY =====================
 print(string.format("\n=== Results: %d/%d passed, %d failed ===\n", passed, total, failed))
 if failed > 0 then os.exit(1) end

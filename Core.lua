@@ -248,6 +248,21 @@ function Core.ComputeWeekStart(serverTime, secondsUntilReset)
     return serverTime + secondsUntilReset - (7 * 24 * 60 * 60)
 end
 
+---Sort a list of colored player names alphabetically, ignoring WoW color codes.
+---Returns a new table; the original is not modified.
+---@param names string[]
+---@return string[]
+function Core.SortColoredNames(names)
+    local sorted = {}
+    for i, v in ipairs(names) do sorted[i] = v end
+    table.sort(sorted, function(a, b)
+        local na = a:match("|c%x%x%x%x%x%x%x%x(.+)|r") or a
+        local nb = b:match("|c%x%x%x%x%x%x%x%x(.+)|r") or b
+        return na:lower() < nb:lower()
+    end)
+    return sorted
+end
+
 -- Attach to addon in WoW environment
 if ObisLootAddon then
     ObisLootAddon.Core = Core
