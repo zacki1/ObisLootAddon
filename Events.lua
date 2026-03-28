@@ -128,6 +128,13 @@ function ObisLootAddon:START_LOOT_ROLL(_, rollID)
     self:HandleLootRoll(rollID)
 end
 
+---Track boss name when encounter ends successfully
+function ObisLootAddon:ENCOUNTER_END(_, _, encounterName, _, _, success)
+    if success == 1 then
+        self.lastBossName = encounterName
+    end
+end
+
 ---Process incoming roll system messages
 function ObisLootAddon:CHAT_MSG_SYSTEM(event, msg)
     local roll = ParseRollMessage(msg)
@@ -264,6 +271,7 @@ end
 ---Re-check raid ID when the player enters a new zone/instance.
 ---Catches instance changes even when raid roster doesn't change.
 function ObisLootAddon:ZONE_CHANGED_NEW_AREA()
+    self.lastBossName = nil
     if not IsInRaid() then return end
     CheckAndUpdateWeeklyId()
 end
