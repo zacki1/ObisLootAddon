@@ -44,6 +44,7 @@ globals = {
 	"LibStub",
 	"ObisLootAddon",
 	"ObisLootAddonDB",
+	"ObisLootCharDB",
     "WoWAPI_FireUpdate",
     "WoWAPI_FireEvent",
    
