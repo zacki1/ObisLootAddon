@@ -7,10 +7,12 @@ local function ChangeRosterPlayer(widget, _, value)
     ObisLootAddonDB.MainRoster[player.guid].isMain = value
 end
 
-local function GetSortedRoster()
+local function GetSortedRoster(presentOnly)
     local sortedList = {}
     for _, player in pairs(ObisLootAddonDB.MainRoster) do
-        table.insert(sortedList, player)
+        if not presentOnly or ObisLootAddon.currentId.roster[player.guid] then
+            table.insert(sortedList, player)
+        end
     end
 
     table.sort(sortedList, Core.SortRoster)
@@ -34,20 +36,42 @@ local function CreatePlayerGroup(player)
 end
 
 
+local function PopulateScroll(scroll, presentOnly)
+    scroll:ReleaseChildren()
+    for _, player in pairs(GetSortedRoster(presentOnly)) do
+        player = ObisLootAddon:GetPlayer(player.guid)
+        scroll:AddChild(CreatePlayerGroup(player))
+    end
+end
+
 function ObisLootAddon:CreateRosterMainFrame()
     local frame = AceGUI:Create("Frame") --[[@as AceGUIFrame]]
-    frame:SetLayout("Fill")
+    frame:SetLayout("List")
     frame:SetTitle("Mains")
     frame:SetStatusText("")
 ---@diagnostic disable-next-line: invisible
     frame.statustext:GetParent():Hide()
     frame:SetCallback("OnClose", function (widget) AceGUI:Release(widget) end)
+
+    local filterBar = AceGUI:Create("SimpleGroup") --[[@as AceGUISimpleGroup]]
+    filterBar:SetLayout("Flow")
+    filterBar:SetFullWidth(true)
+    local filterCheck = AceGUI:Create("CheckBox") --[[@as AceGUICheckBox]]
+    filterCheck:SetLabel("Nur aktuelle Raid-Mitglieder")
+    filterCheck:SetValue(false)
+    filterBar:AddChild(filterCheck)
+    frame:AddChild(filterBar)
+
     local scroll = AceGUI:Create("ScrollFrame")--[[@as AceGUIScrollFrame]]
     scroll:SetLayout("Flow")
-    for _, player in pairs(GetSortedRoster()) do
-        player = ObisLootAddon:GetPlayer(player.guid)
-        scroll:AddChild(CreatePlayerGroup(player))
-    end
+    scroll:SetFullWidth(true)
+    scroll:SetFullHeight(true)
+    PopulateScroll(scroll, false)
+
+    filterCheck:SetCallback("OnValueChanged", function(_, _, value)
+        PopulateScroll(scroll, value)
+    end)
+
     frame:AddChild(scroll)
     return frame
 end
