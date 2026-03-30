@@ -1,6 +1,10 @@
+--- MainRosterGUI.lua - Roster management popup (main/alt designation).
+--- Restyled with dark backdrop and class-colored names.
+
 local AceGUI = LibStub("AceGUI-3.0")
 local RosterMainFrame = ObisLootAddon.Interface.RosterMainFrame
 local Core = ObisLootAddon.Core
+local UI = ObisLootAddon.UIHelpers
 
 local function ChangeRosterPlayer(widget, _, value)
     local player = widget:GetUserData("player")
@@ -52,6 +56,10 @@ function ObisLootAddon:CreateRosterMainFrame()
 ---@diagnostic disable-next-line: invisible
     frame.statustext:GetParent():Hide()
     frame:SetCallback("OnClose", function (widget) AceGUI:Release(widget) end)
+
+    -- Apply dark backdrop
+---@diagnostic disable-next-line: invisible
+    UI.ApplyDarkBackdrop(frame.frame)
 
     local filterBar = AceGUI:Create("SimpleGroup") --[[@as AceGUISimpleGroup]]
     filterBar:SetLayout("Flow")

@@ -32,8 +32,7 @@ LootManager.lua
 TokenManager.lua
 DebugMode.lua
 
-# UI (one file per window)
-gui.lua
-liverolls.lua
+# UI
+UIHelpers.lua
+BossLootPanel.lua
 MainRosterGUI.lua
-LootPopup.lua
