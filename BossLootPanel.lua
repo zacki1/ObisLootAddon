@@ -55,7 +55,7 @@ end
 
 local function CreatePanelFrame()
     local frame = AceGUI:Create("Frame") --[[@as AceGUIFrame]]
-    frame:SetTitle("ObisLoot")
+    frame:SetTitle("ObisLootAddon")
     frame:SetWidth(520)
     frame:SetHeight(500)
     frame:SetLayout("Fill")
