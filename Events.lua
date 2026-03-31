@@ -24,7 +24,7 @@ end
 ---Public permission check for UI files
 ---@return boolean
 function ObisLootAddon:IsManager()
-    return IsPlayerManager()
+    return IsPlayerManager() or ObisLootCharDB.isLootMaster
 end
 
 ---Parse a roll system message and resolve the player

@@ -40,9 +40,9 @@ local function StartRangeTicker()
             if entry.button and entry.button.frame and entry.button.frame:IsShown() then
                 local inRange = ObisLootAddon:IsInTradeRange(entry.winnerName)
                 if inRange then
-                    entry.button:SetText(UI.Colorize("●", UI.Colors.Traded) .. " Handeln")
+                    entry.button:SetText("|cff2ecc71o|r" .. " Handeln")
                 else
-                    entry.button:SetText(UI.Colorize("●", UI.Colors.TradeOOR) .. " Handeln")
+                    entry.button:SetText("|cffe74c3co|r" .. " Handeln")
                 end
             end
         end
@@ -241,7 +241,7 @@ local function CreatePreSelectionRow(itemLink, poolEntry)
     if isManager then
         local rollBtn = AceGUI:Create("Button") --[[@as AceGUIButton]]
         rollBtn:SetRelativeWidth(0.10)
-        rollBtn:SetText(UI.Colorize("▶", UI.Colors.Traded))
+        rollBtn:SetText(UI.Colorize("Roll", UI.Colors.Traded))
         rollBtn:SetCallback("OnClick", function()
             ObisLootAddon:StartLootRoll(itemLink)
         end)
@@ -251,7 +251,7 @@ local function CreatePreSelectionRow(itemLink, poolEntry)
     -- Expand/collapse button
     local expandBtn = AceGUI:Create("Button") --[[@as AceGUIButton]]
     expandBtn:SetRelativeWidth(0.05)
-    expandBtn:SetText(expandedItems[itemLink] and "▲" or "▼")
+    expandBtn:SetText(expandedItems[itemLink] and "^" or "v")
     expandBtn:SetCallback("OnClick", function()
         expandedItems[itemLink] = not expandedItems[itemLink]
         ObisLootAddon:UpdateBossPanel()
@@ -278,7 +278,7 @@ local function CreatePreSelectionRow(itemLink, poolEntry)
                     if info.eligible then
                         local suffix = ""
                         if ObisLootAddon:HasSetBonusPriority(info.setPieces) then
-                            suffix = " |cff00ff00★|r"
+                            suffix = " |cff00ff00*Bonus!|r"
                         end
                         table.insert(tokenLines, name .. "(" .. info.setPieces .. "pc" .. suffix .. ")")
                     end
@@ -314,9 +314,9 @@ local function CreateRollingRow(itemLink, itemData)
     local statusLabel = AceGUI:Create("Label") --[[@as AceGUILabel]]
     statusLabel:SetRelativeWidth(0.50)
     if isReroll then
-        statusLabel:SetText(UI.Colorize("● Reroll", UI.Colors.Rolling))
+        statusLabel:SetText(UI.Colorize("* Reroll", UI.Colors.Rolling))
     else
-        statusLabel:SetText(UI.Colorize("● Rolling...", UI.Colors.Rolling))
+        statusLabel:SetText(UI.Colorize("* Rolling...", UI.Colors.Rolling))
     end
     group:AddChild(statusLabel)
 
@@ -400,7 +400,7 @@ local function CreateRollingRow(itemLink, itemData)
         if prevData and prevData.gewinner and #prevData.gewinner > 1 then
             reason = ", tie"
         end
-        prevBtn:SetText((isExpanded and "  ▾ " or "  ▸ ") ..
+        prevBtn:SetText((isExpanded and "  v " or "  > ") ..
             UI.Colorize("Previous roll", UI.Colors.TextDim) ..
             UI.Colorize(" (" .. prevCount .. " rolls" .. reason .. ")", UI.Colors.TextDim))
         prevBtn:SetCallback("OnClick", function()
@@ -428,7 +428,7 @@ local function CreateRollingRow(itemLink, itemData)
     if ObisLootAddon:IsManager() then
         local stopBtn = AceGUI:Create("Button") --[[@as AceGUIButton]]
         stopBtn:SetFullWidth(true)
-        stopBtn:SetText(UI.Colorize("■ Stop Roll", UI.Colors.TradeOOR))
+        stopBtn:SetText(UI.Colorize("[X] Stop Roll", UI.Colors.TradeOOR))
         stopBtn:SetCallback("OnClick", function()
             ObisLootAddon:UnregisterEvent("CHAT_MSG_SYSTEM")
             ObisLootAddon:ErgebnisseAusgeben()
@@ -446,13 +446,14 @@ end
 -- Item row: RESOLVED state (collapsed)
 -- ============================================================================
 
-local function CreateResolvedRow(itemLink, winner, itemData, isCurrent)
+local function CreateResolvedRow(itemLink, winner, itemData, isCurrent, copyLabel)
     local group = AceGUI:Create("SimpleGroup") --[[@as AceGUISimpleGroup]]
     group:SetFullWidth(true)
     group:SetLayout("Flow")
 
-    -- Item label
-    local itemLabel = CreateItemLabel(group, itemLink)
+    -- Item label with copy indicator for multi-drop items
+    local extraText = copyLabel or ""
+    local itemLabel = CreateItemLabel(group, itemLink, extraText)
     itemLabel:SetRelativeWidth(0.28)
     group:AddChild(itemLabel)
 
@@ -549,16 +550,16 @@ local function CreateResolvedRow(itemLink, winner, itemData, isCurrent)
         if traded then
             local tradedLabel = AceGUI:Create("Label") --[[@as AceGUILabel]]
             tradedLabel:SetRelativeWidth(0.14)
-            tradedLabel:SetText(UI.Colorize("✓", UI.Colors.Traded))
+            tradedLabel:SetText("|cff2ecc71OK|r")
             group:AddChild(tradedLabel)
         else
             local tradeBtn = AceGUI:Create("Button") --[[@as AceGUIButton]]
             tradeBtn:SetRelativeWidth(0.14)
             local inRange = ObisLootAddon:IsInTradeRange(winner.player.name)
             if inRange then
-                tradeBtn:SetText(UI.Colorize("●", UI.Colors.Traded) .. " Handeln")
+                tradeBtn:SetText("|cff2ecc71o|r" .. " Handeln")
             else
-                tradeBtn:SetText(UI.Colorize("●", UI.Colors.TradeOOR) .. " Handeln")
+                tradeBtn:SetText("|cffe74c3co|r" .. " Handeln")
             end
             tradeBtn:SetCallback("OnClick", function()
                 ObisLootAddon:StartTrade(winner.player.name, itemLink)
@@ -641,7 +642,7 @@ local function CreateUnresolvedRow(itemLink, itemData, isCurrent)
         local isRolling = ObisLootAddon.currentItem == itemLink
         if isRolling then
             local label = AceGUI:Create("Label") --[[@as AceGUILabel]]
-            label:SetText(UI.Colorize("● Rolling...", UI.Colors.Rolling))
+            label:SetText(UI.Colorize("* Rolling...", UI.Colors.Rolling))
             label:SetRelativeWidth(0.18)
             group:AddChild(label)
         else
@@ -660,7 +661,7 @@ local function CreateUnresolvedRow(itemLink, itemData, isCurrent)
     else
         local label = AceGUI:Create("Label") --[[@as AceGUILabel]]
         if ObisLootAddon.currentItem == itemLink then
-            label:SetText(UI.Colorize("● Rolling...", UI.Colors.Rolling))
+            label:SetText(UI.Colorize("* Rolling...", UI.Colors.Rolling))
         else
             label:SetText(UI.Colorize("Warte auf Roll...", UI.Colors.TextDim))
         end
@@ -686,8 +687,10 @@ local function CreateItemRow(itemLink, itemData, isCurrent)
     -- Has winners → resolved rows (one per winner)
     if itemData.gewinner and #itemData.gewinner > 0 then
         local rows = {}
-        for _, winner in ipairs(itemData.gewinner) do
-            table.insert(rows, CreateResolvedRow(itemLink, winner, itemData, isCurrent))
+        local total = #itemData.gewinner
+        for i, winner in ipairs(itemData.gewinner) do
+            local copyLabel = total > 1 and (" (" .. i .. "/" .. total .. ")") or nil
+            table.insert(rows, CreateResolvedRow(itemLink, winner, itemData, isCurrent, copyLabel))
         end
         return rows
     end
@@ -723,7 +726,7 @@ local function AddBossSection(scroll, bossName, items, itemOrder, isCurrent, col
     local bossKey = bossName or "__no_boss__"
     local isExpanded = not collapsible or expandedBosses[bossKey] ~= false
 
-    local arrow = collapsible and (isExpanded and "▾ " or "▸ ") or ""
+    local arrow = collapsible and (isExpanded and "v " or "> ") or ""
     bossLabel:SetFullWidth(true)
     bossLabel:SetText(UI.Colorize(arrow .. (bossName or "Unknown"), { r = 1, g = 1, b = 1 }) ..
         "  " .. UI.Colorize(itemCount .. " items · " .. resolvedCount .. " resolved", UI.Colors.TextDim))
