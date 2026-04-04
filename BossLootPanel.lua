@@ -586,6 +586,58 @@ local function CreateResolvedRow(itemLink, winner, itemData, isCurrent, copyLabe
         end
     end
 
+    -- Expand/collapse button for roll details (all users)
+    local expandBtn = AceGUI:Create("Button") --[[@as AceGUIButton]]
+    expandBtn:SetRelativeWidth(0.05)
+    expandBtn:SetText(expandedItems[itemLink] and "^" or "v")
+    expandBtn:SetCallback("OnClick", function()
+        expandedItems[itemLink] = not expandedItems[itemLink]
+        ObisLootAddon:UpdateBossPanel()
+    end)
+    group:AddChild(expandBtn)
+
+    -- Expanded roll details
+    if expandedItems[itemLink] and itemData.rolls and #itemData.rolls > 0 then
+        local sortedRolls = {}
+        for _, r in ipairs(itemData.rolls) do table.insert(sortedRolls, r) end
+        table.sort(sortedRolls, Core.SortRolls)
+
+        local tiers = {
+            { key = "mainspec", label = "Mainspec", color = UI.Colors.MS },
+            { key = "offspec",  label = "Offspec",  color = UI.Colors.OS },
+            { key = "transmog", label = "Transmog",  color = UI.Colors.TMog },
+        }
+
+        for _, tier in ipairs(tiers) do
+            local tierRolls = {}
+            for _, roll in ipairs(sortedRolls) do
+                if roll.rollArt == tier.key then
+                    table.insert(tierRolls, roll)
+                end
+            end
+            if #tierRolls > 0 then
+                local tierHeader = AceGUI:Create("Label") --[[@as AceGUILabel]]
+                tierHeader:SetFullWidth(true)
+                tierHeader:SetText("  " .. UI.Colorize(tier.label, tier.color))
+                group:AddChild(tierHeader)
+
+                for _, roll in ipairs(tierRolls) do
+                    local rollLabel = AceGUI:Create("Label") --[[@as AceGUILabel]]
+                    rollLabel:SetFullWidth(true)
+                    -- Use GetPlayer to ensure metatable for deserialized data
+                    local rPlayer = ObisLootAddon:GetPlayer(roll.player.guid) or roll.player
+                    local name = rPlayer.GetColoredName and rPlayer:GetColoredName() or rPlayer.name
+                    local mainTag = roll.player.isMain
+                        and UI.Colorize(" Main", UI.Colors.TextDim)
+                        or UI.Colorize(" Alt", UI.Colors.TextDim)
+                    rollLabel:SetText("    " .. name .. mainTag ..
+                        "  " .. UI.FormatRollBadge(roll.roll, roll.rollArt))
+                    group:AddChild(rollLabel)
+                end
+            end
+        end
+    end
+
     return group
 end
 
