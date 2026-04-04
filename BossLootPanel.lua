@@ -430,11 +430,7 @@ local function CreateRollingRow(itemLink, itemData)
         stopBtn:SetFullWidth(true)
         stopBtn:SetText(UI.Colorize("[X] Stop Roll", UI.Colors.TradeOOR))
         stopBtn:SetCallback("OnClick", function()
-            ObisLootAddon:UnregisterEvent("CHAT_MSG_SYSTEM")
-            ObisLootAddon:ErgebnisseAusgeben()
-            ObisLootAddon:SaveId()
-            ObisLootAddon.currentItem = nil
-            ObisLootAddon:UpdateBossPanel()
+            ObisLootAddon:StopCurrentRoll()
         end)
         group:AddChild(stopBtn)
     end

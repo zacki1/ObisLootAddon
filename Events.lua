@@ -27,6 +27,17 @@ function ObisLootAddon:IsManager()
     return IsPlayerManager() or ObisLootCharDB.isLootMaster
 end
 
+---Stop the current roll: determine winners, save, clean up state.
+function ObisLootAddon:StopCurrentRoll()
+    self:UnregisterEvent("CHAT_MSG_SYSTEM")
+    self:ErgebnisseAusgeben()
+    self:SaveId()
+    local stoppedItem = self.currentItem
+    self.currentItem = nil
+    IsReroll = false
+    self:RemoveFromLootPool(stoppedItem)
+end
+
 ---Parse a roll system message and resolve the player
 ---@param text string
 ---@return roll?
@@ -350,12 +361,13 @@ local function Commands(msg)
         ObisLootAddon:StartLootRoll(item)
 
     elseif cmd == "stop" then
-        ObisLootAddon:UnregisterEvent("CHAT_MSG_SYSTEM")
-        ObisLootAddon:ErgebnisseAusgeben()
-        ObisLootAddon:SaveId()
-        ObisLootAddon:RemoveFromLootPool(ObisLootAddon.currentItem)
+        ObisLootAddon:StopCurrentRoll()
 
     elseif cmd == "reroll" then
+        if not ObisLootAddon.currentItem then
+            ObisLootAddon:Print("Kein aktives Item für Reroll.")
+            return
+        end
         SendChatMessage("Reroll für: " .. ObisLootAddon.currentItem, "RAID")
         local origItem = ObisLootAddon.currentId.items[ObisLootAddon.currentItem]
         ObisLootAddon.rerollArchive[ObisLootAddon.currentItem] = origItem
@@ -403,6 +415,7 @@ local function Commands(msg)
                 ObisLootAddon:SaveId()
             end
             IsRecording = false
+            IsReroll = false
             ObisLootAddon.currentItem = nil
             ObisLootAddon:UnregisterEvent("CHAT_MSG_SYSTEM")
             ObisLootAddon:Print("Aufzeichnung beendet")
