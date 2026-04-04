@@ -572,8 +572,13 @@ local function CreateResolvedRow(itemLink, winner, itemData, isCurrent, copyLabe
             })
         end
     elseif not isManager then
-        -- Non-manager: just show badge
-        if isCurrent then
+        local traded = ObisLootAddon:IsTraded(itemLink, winner.player.guid)
+        if traded then
+            local tradedLabel = AceGUI:Create("Label") --[[@as AceGUILabel]]
+            tradedLabel:SetRelativeWidth(0.14)
+            tradedLabel:SetText(UI.Colorize("Traded", UI.Colors.Traded))
+            group:AddChild(tradedLabel)
+        elseif isCurrent then
             local badgeLabel2 = AceGUI:Create("Label") --[[@as AceGUILabel]]
             badgeLabel2:SetRelativeWidth(0.14)
             badgeLabel2:SetText(UI.FormatRollBadge(winner.roll, winner.rollArt))
