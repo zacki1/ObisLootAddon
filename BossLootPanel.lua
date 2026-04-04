@@ -919,14 +919,18 @@ end
 
 ---Full rebuild of the panel content.
 function ObisLootAddon:UpdateBossPanel()
-    if not PanelFrame then return end
+    -- Auto-open panel when loot arrives and panel is not yet shown
+    local hasActiveLoot = next(self.lootPool) ~= nil or self.currentItem ~= nil
+    if not PanelFrame then
+        if hasActiveLoot then
+            self:ToggleBossPanel()
+        end
+        return
+    end
 
     -- Reset range ticker state
     StopRangeTicker()
     tradeButtons = {}
-
-    -- Determine mode: active if loot pool has items, else history
-    local hasActiveLoot = next(self.lootPool) ~= nil or self.currentItem ~= nil
 
     contentWrapper:ReleaseChildren()
 
