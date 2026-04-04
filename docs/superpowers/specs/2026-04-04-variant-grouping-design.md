@@ -1,0 +1,293 @@
+# Tertiary/Socket Variant Grouping — Design Spec
+
+## Problem
+
+WoW item links include bonus IDs for tertiary stats (Leech, Speed, Avoidance, Indestructible) and sockets. When a boss drops the same base item twice — once plain, once with Leech — the addon treats them as two separate items with separate rolls. Users expect them grouped: one roll for both, higher roller gets the better variant.
+
+## Solution
+
+Items sharing the same base `itemID` (first numeric field in the item link) are grouped into a single item entry. One shared roll determines winners. After winners are decided, variants are ranked by bonus count (more bonus IDs = better) and assigned to winners in roll order.
+
+---
+
+## Data Model
+
+### Item link anatomy
+
+WoW item links follow this pattern:
+```
+|Hitem:itemID:enchant:gem1:gem2:gem3:gem4:suffixID:uniqueID:level:specID:upgradeType:instanceDifficulty:numBonusIDs:bonusID1:bonusID2:...|h[Name]|r
+```
+
+The `itemID` (first field after `item:`) identifies the base item. `numBonusIDs` and the subsequent bonus IDs encode tertiary stats, sockets, warforging, etc. Two items with the same `itemID` but different bonus IDs are variants of the same base item.
+
+### `variants` field on itemData
+
+Each item entry in `currentId.items` gains a `variants` array:
+
+```lua
+---@class itemVariant
+---@field link string       -- Full item link for this variant
+---@field bonusCount integer -- Number of bonus IDs (higher = better variant)
+
+-- itemData.variants example:
+{
+    { link = "|Hitem:123:...:5:1808:40:...|h[Helm]|r", bonusCount = 5 },  -- leech+socket
+    { link = "|Hitem:123:...:4:42:...|h[Helm]|r",       bonusCount = 4 },  -- speed only
+    { link = "|Hitem:123:...:3:...|h[Helm]|r",           bonusCount = 3 },  -- plain
+}
+```
+
+The key in the `items` table remains the first itemLink encountered (backward compatible). Subsequent variants of the same base item increment `count` and append to `variants`.
+
+### `variantLink` field on gewinner entries
+
+After winners are determined, each winner entry gains a `variantLink` field:
+
+```lua
+gewinner[i] = {
+    player = playerObj,
+    roll = 85,
+    rollArt = "mainspec",
+    variantLink = "|Hitem:123:...:5:1808:40:...|h[Helm]|r",  -- assigned variant
+}
+```
+
+When `variantLink` is nil (legacy data, single-variant items), the item's key link is used as fallback.
+
+---
+
+## Pure Logic Functions (Core.lua)
+
+### `Core.ExtractItemID(itemLink)`
+
+Extracts the base itemID from a WoW item link string.
+
+```lua
+---@param itemLink string
+---@return string? itemID  -- as string for safe table keying
+function Core.ExtractItemID(itemLink)
+    local id = string.match(itemLink, "|Hitem:(%d+):")
+    return id
+end
+```
+
+Returns `nil` for malformed links.
+
+### `Core.CountBonusIDs(itemLink)`
+
+Counts the number of bonus IDs encoded in the item link.
+
+```lua
+---@param itemLink string
+---@return integer bonusCount
+function Core.CountBonusIDs(itemLink)
+    -- Extract the numBonusIDs field (13th colon-separated field in the item: portion)
+    local itemString = string.match(itemLink, "|Hitem:([^|]+)|")
+    if not itemString then return 0 end
+    local fields = {}
+    for field in string.gmatch(itemString, "([^:]*):?") do
+        table.insert(fields, field)
+    end
+    -- Field 13 (1-indexed) is numBonusIDs
+    local numBonuses = tonumber(fields[13]) or 0
+    return numBonuses
+end
+```
+
+### `Core.AssignVariantsToWinners(gewinner, variants)`
+
+After `ErmittleGewinner` returns winners, assign variants by rank:
+
+```lua
+---@param gewinner roll[]  -- winners in priority order
+---@param variants itemVariant[]  -- all variants for this item
+function Core.AssignVariantsToWinners(gewinner, variants)
+    -- Sort variants: most bonus IDs first (best variant = index 1)
+    local sorted = {}
+    for i, v in ipairs(variants) do sorted[i] = v end
+    table.sort(sorted, function(a, b) return a.bonusCount > b.bonusCount end)
+
+    -- Assign: winner #1 gets best variant, winner #2 gets second best, etc.
+    for i, winner in ipairs(gewinner) do
+        if sorted[i] then
+            winner.variantLink = sorted[i].link
+        end
+    end
+end
+```
+
+---
+
+## Event Handling Changes (Events.lua)
+
+### `START_LOOT_ROLL` — variant-aware item grouping
+
+When a loot roll fires, instead of keying solely by `itemLink`:
+
+1. Extract `itemID` via `Core.ExtractItemID(itemLink)`
+2. Scan `self.currentId.items` for any existing entry whose first variant has the same `itemID`
+3. If found: increment `count`, append new variant `{ link = itemLink, bonusCount = Core.CountBonusIDs(itemLink) }`
+4. If not found: create new entry as before, with `variants = { { link = itemLink, bonusCount = Core.CountBonusIDs(itemLink) } }`
+
+The lookup needs a helper to find the existing key:
+
+```lua
+---Find the item key in currentId.items that shares the same base itemID.
+---@param itemID string
+---@return string? existingKey  -- the itemLink key of the existing entry
+local function FindVariantKey(itemID)
+    for key, data in pairs(ObisLootAddon.currentId.items) do
+        if data.variants and #data.variants > 0 then
+            if Core.ExtractItemID(data.variants[1].link) == itemID then
+                return key
+            end
+        end
+    end
+    return nil
+end
+```
+
+### `ErgebnisseAusgeben` — variant assignment after winner determination
+
+After `Core.ErmittleGewinner` returns winners, call `Core.AssignVariantsToWinners`:
+
+```lua
+local gewinner = Core.ErmittleGewinner(itemData.rolls, itemData.count, self.currentId.items, tokenFilter)
+
+-- Assign variants to winners (best variant to highest-priority winner)
+if itemData.variants and #itemData.variants > 1 then
+    Core.AssignVariantsToWinners(gewinner, itemData.variants)
+end
+```
+
+When announcing in raid chat, use `winner.variantLink or self.currentItem` so each winner sees which specific variant they won.
+
+---
+
+## Loot Pool Changes (LootManager.lua)
+
+### `AddToLootPool` — variant-aware grouping
+
+Same logic as `START_LOOT_ROLL`: check if another pool entry shares the same `itemID`. If so, increment its count and add the rollID. If not, create a new entry.
+
+```lua
+function ObisLootAddon:AddToLootPool(itemLink, rollID)
+    local itemID = Core.ExtractItemID(itemLink)
+
+    -- Check for existing variant group
+    local existingKey = nil
+    if itemID then
+        for key, entry in pairs(self.lootPool) do
+            if Core.ExtractItemID(key) == itemID and key ~= itemLink then
+                existingKey = key
+                break
+            end
+        end
+    end
+
+    if existingKey then
+        table.insert(self.lootPool[existingKey].rollIDs, rollID)
+        self.lootPool[existingKey].count = self.lootPool[existingKey].count + 1
+    elseif not self.lootPool[itemLink] then
+        -- new entry (existing logic + isToken/setName)
+        ...
+    else
+        -- exact same link, existing logic
+        ...
+    end
+
+    self:UpdateLootPopup()
+end
+```
+
+---
+
+## Trade Changes (TradeAssistant.lua)
+
+### `FindItemInBags` — use variantLink
+
+When searching for the item to trade, use `winner.variantLink` (the specific variant assigned to this winner) instead of the group key:
+
+```lua
+-- In UI_INFO_MESSAGE handler, when calling MarkAsTraded:
+-- Pass variantLink for bag search
+
+-- In StartTrade, store variantLink in pendingTrade:
+self.pendingTrade = {
+    winnerName = winnerName,
+    itemLink = winner.variantLink or itemLink,
+}
+```
+
+The `FindItemInBags` function itself stays unchanged — it already does exact `hyperlink` matching.
+
+---
+
+## UI Changes (BossLootPanel.lua)
+
+### Item display
+
+When an item has multiple variants, show a small indicator. In `CreateItemLabel` or the row creation, if `itemData.variants and #itemData.variants > 1`:
+- Show the item name (from the primary link) with a variant count indicator
+
+### Resolved rows
+
+In `CreateResolvedRow`, when `winner.variantLink` exists and differs from the group key, show the variant link (so the tooltip shows the correct tertiary/socket info for that specific winner).
+
+---
+
+## Sync Compatibility
+
+### `BroadcastWinners` payload
+
+Add `variants` to the WINNERS payload:
+
+```lua
+payload = {
+    type = "WINNERS",
+    ...
+    variants = itemData.variants,  -- include variant data
+}
+```
+
+### `HandleWinnersSync`
+
+When receiving, merge `variants` into local data:
+
+```lua
+if payload.variants then
+    itemData.variants = payload.variants
+end
+```
+
+### `BroadcastFullSync` / `HandleFullSync`
+
+Already sends full `items` table, which now includes `variants`. No changes needed — variants are part of `itemData`.
+
+---
+
+## Backward Compatibility
+
+- Items without `variants` field continue to work (single variant, no assignment needed)
+- `winner.variantLink` defaults to `nil`; all code that uses it falls back to the item key link
+- No SavedVariables migration needed — old data just lacks `variants`/`variantLink` fields
+
+---
+
+## Test Plan (Core.lua additions)
+
+All new functions are pure (no WoW API), testable in `tests.lua`:
+
+| Test | Input | Expected |
+|------|-------|----------|
+| `ExtractItemID` — normal link | `\|Hitem:12345:0:...\|h[Name]\|r` | `"12345"` |
+| `ExtractItemID` — nil | `nil` | `nil` |
+| `ExtractItemID` — malformed | `"not a link"` | `nil` |
+| `CountBonusIDs` — 0 bonuses | link with `...:0:...\|h` | `0` |
+| `CountBonusIDs` — 3 bonuses | link with `...:3:1808:40:42:...\|h` | `3` |
+| `CountBonusIDs` — malformed | `"bad"` | `0` |
+| `AssignVariantsToWinners` — 2 winners, 2 variants | winners=[A(roll:90), B(roll:50)], variants=[{bc:3}, {bc:5}] | A gets bc:5, B gets bc:3 |
+| `AssignVariantsToWinners` — 1 winner, 2 variants | winners=[A], variants=[{bc:3}, {bc:5}] | A gets bc:5 |
+| `AssignVariantsToWinners` — empty variants | winners=[A], variants=[] | no variantLink set |
+| `FindVariantKey` (via START_LOOT_ROLL) | second variant of same itemID | groups under first key |
