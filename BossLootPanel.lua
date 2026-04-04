@@ -14,6 +14,8 @@ local expandedBosses = {}     -- tracks which boss sections are expanded (histor
 local expandedRerolls = {}    -- tracks which items show previous roll
 local rangeTicker = nil       -- single ticker for all trade range checks
 local tradeButtons = {}       -- {frame, winnerName, itemLink} refs for range updates
+local savedScrollValue = 0
+local currentScroll = nil     -- reference to active ScrollFrame widget
 
 local ROLL_ART_LIST = { "mainspec", "offspec", "transmog" }
 local ROLL_ART_LABELS = { "MS", "OS", "TMog" }
@@ -932,6 +934,11 @@ function ObisLootAddon:UpdateBossPanel()
     StopRangeTicker()
     tradeButtons = {}
 
+    -- Save scroll position before rebuild
+    if currentScroll and currentScroll.localstatus then
+        savedScrollValue = currentScroll.localstatus.scrollvalue or 0
+    end
+
     contentWrapper:ReleaseChildren()
 
     local scroll = AceGUI:Create("ScrollFrame") --[[@as AceGUIScrollFrame]]
@@ -973,6 +980,7 @@ function ObisLootAddon:UpdateBossPanel()
         innerWrapper:SetLayout("List")
 
         historyDropdown:SetCallback("OnValueChanged", function(_, _, raidId)
+            savedScrollValue = 0
             scroll:ReleaseChildren()
             BuildHistoryContent(scroll, raidId)
         end)
@@ -983,10 +991,33 @@ function ObisLootAddon:UpdateBossPanel()
         BuildHistoryContent(scroll, "__ALL__")
         innerWrapper:AddChild(scroll)
         contentWrapper:AddChild(innerWrapper)
+
+        currentScroll = scroll
+
+        if savedScrollValue > 0 then
+            C_Timer.After(0, function()
+                if currentScroll and currentScroll.localstatus then
+                    currentScroll.localstatus.scrollvalue = savedScrollValue
+                    currentScroll:FixScroll()
+                end
+            end)
+        end
         return
     end
 
     contentWrapper:AddChild(scroll)
+
+    currentScroll = scroll
+
+    -- Restore scroll position after layout settles
+    if savedScrollValue > 0 then
+        C_Timer.After(0, function()
+            if currentScroll and currentScroll.localstatus then
+                currentScroll.localstatus.scrollvalue = savedScrollValue
+                currentScroll:FixScroll()
+            end
+        end)
+    end
 
     -- Start range ticker if there are trade buttons
     if #tradeButtons > 0 then
@@ -1011,8 +1042,12 @@ function ObisLootAddon:ToggleBossPanel()
         PanelFrame:Release()
         PanelFrame = nil
         contentWrapper = nil
+        currentScroll = nil
         return
     end
+
+    savedScrollValue = 0
+    currentScroll = nil
 
     PanelFrame = CreatePanelFrame()
 
