@@ -832,7 +832,7 @@ local function BuildActiveContent(scroll)
                 end
             end
         end
-        AddBossSection(scroll, bossName, bossItems, bossItemOrder, true, false)
+        AddBossSection(scroll, bossName, bossItems, bossItemOrder, true, true)
     end
 end
 
