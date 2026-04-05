@@ -222,21 +222,146 @@ end
 
 ## Trade Changes (TradeAssistant.lua)
 
-### `pendingTrade` — separate group key from variant link
+### Multi-item trading
 
-`pendingTrade` must carry two fields: the group key (for `MarkAsTraded` to find the item in `currentId.items`) and the variant link (for `FindItemInBags` to match the physical item in bags):
+The WoW trade window supports 6 item slots. The current code only uses slot 1 and trades one item at a time. The new design places **all untraded items for the same winner** into the trade window at once.
+
+### `pendingTrades` — replaces `pendingTrade` (plural)
+
+Instead of tracking a single pending item, track a list of items being traded:
 
 ```lua
--- In StartTrade:
-self.pendingTrade = {
-    winnerName  = winnerName,
-    groupKey    = itemLink,                       -- key in currentId.items
-    variantLink = winner.variantLink or itemLink,  -- specific item for bag search
+---@class pendingTradeEntry
+---@field groupKey string       -- key in currentId.items (for MarkAsTraded)
+---@field variantLink string    -- specific item link (for FindItemInBags)
+---@field winnerGuid string     -- winner's GUID (for MarkAsTraded)
+
+self.pendingTrades = {
+    winnerName = winnerName,
+    items = {}  -- pendingTradeEntry[]
 }
 ```
 
-- `PlaceTradeItem` uses `self.pendingTrade.variantLink` for `FindItemInBags`
-- `UI_INFO_MESSAGE` / `MarkAsTraded` uses `self.pendingTrade.groupKey` to look up the item in `currentId.items`
+### `GetUntradedItemsForWinner(winnerName)` — new helper
+
+Scan `currentId.items` for all items where `winnerName` is a winner and the item is not yet traded to them:
+
+```lua
+---@param winnerName string
+---@return pendingTradeEntry[]
+function ObisLootAddon:GetUntradedItemsForWinner(winnerName)
+    local result = {}
+    for groupKey, itemData in pairs(self.currentId.items) do
+        if itemData.gewinner then
+            for _, winner in ipairs(itemData.gewinner) do
+                if winner.player.name == winnerName then
+                    if not self:IsTraded(groupKey, winner.player.guid) then
+                        table.insert(result, {
+                            groupKey    = groupKey,
+                            variantLink = winner.variantLink or groupKey,
+                            winnerGuid  = winner.player.guid,
+                        })
+                    end
+                end
+            end
+        end
+    end
+    return result
+end
+```
+
+### `StartTrade` — collect all untraded items
+
+When `StartTrade` is called (from any single trade button), it collects ALL untraded items for that winner and stores them in `pendingTrades`:
+
+```lua
+function ObisLootAddon:StartTrade(winnerName, itemLink)
+    -- ... existing validation (manager, unit, range) ...
+
+    local items = self:GetUntradedItemsForWinner(winnerName)
+    if #items == 0 then
+        self:Print("Keine ungehandelten Items für " .. winnerName)
+        return
+    end
+
+    -- Cap at 6 (max trade slots)
+    if #items > 6 then
+        items = { unpack(items, 1, 6) }
+    end
+
+    self.pendingTrades = {
+        winnerName = winnerName,
+        items = items,
+    }
+
+    InitiateTrade(unit)
+end
+```
+
+### `PlaceTradeItem` — place all items into trade slots
+
+On `TRADE_SHOW`, iterate through `pendingTrades.items` and place each into sequential trade slots:
+
+```lua
+function ObisLootAddon:PlaceTradeItem()
+    if not self.pendingTrades then return end
+
+    for i, entry in ipairs(self.pendingTrades.items) do
+        if i > 6 then break end  -- max 6 trade slots
+        local bag, slot = self:FindItemInBags(entry.variantLink)
+        if bag and slot then
+            C_Container.PickupContainerItem(bag, slot)
+            ClickTradeButton(i)
+            self:Print("Slot " .. i .. ": " .. entry.variantLink)
+        else
+            self:Print("Nicht gefunden: " .. entry.variantLink)
+        end
+    end
+end
+```
+
+### `UI_INFO_MESSAGE` — mark all placed items as traded
+
+On successful trade completion, mark ALL items in `pendingTrades` as traded:
+
+```lua
+function ObisLootAddon:UI_INFO_MESSAGE(_, _, msg)
+    if msg == ERR_TRADE_COMPLETE and self.pendingTrades then
+        for _, entry in ipairs(self.pendingTrades.items) do
+            self:MarkAsTraded(entry.groupKey, entry.winnerGuid)
+        end
+    end
+end
+```
+
+Since each `pendingTradeEntry` already carries `groupKey` and `winnerGuid`, no need to search for them.
+
+### `TRADE_CLOSED` — clear pending state
+
+```lua
+function ObisLootAddon:TRADE_CLOSED()
+    self.pendingTrades = nil
+end
+```
+
+### Adding items to an already-open trade window
+
+If the trade window is already open (e.g. the player opened it manually or clicked a second trade button while the window is up), detect this and add the new item to the next available slot:
+
+```lua
+-- In StartTrade, if trade window is already open with the same person:
+if TradeFrame and TradeFrame:IsShown() then
+    local targetName = GetUnitName("NPC", false) or UnitName("NPC")
+    if targetName and Ambiguate(targetName, "none") == winnerName then
+        -- Add to existing pendingTrades and place in next slot
+        local items = self:GetUntradedItemsForWinner(winnerName)
+        self.pendingTrades = { winnerName = winnerName, items = items }
+        -- Place only the newly added items
+        self:PlaceTradeItem()
+        return
+    end
+end
+```
 
 The `FindItemInBags` function itself stays unchanged — it already does exact `hyperlink` matching.
 
