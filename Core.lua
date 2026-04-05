@@ -263,6 +263,58 @@ function Core.SortColoredNames(names)
     return sorted
 end
 
+---Extract the base itemID from a WoW item link string.
+---@param itemLink string?
+---@return string? itemID
+function Core.ExtractItemID(itemLink)
+    if not itemLink then return nil end
+    local id = string.match(itemLink, "|Hitem:(%d+):")
+    return id
+end
+
+---Count the number of bonus IDs encoded in a WoW item link.
+---@param itemLink string?
+---@return integer bonusCount
+function Core.CountBonusIDs(itemLink)
+    if not itemLink then return 0 end
+    local itemString = string.match(itemLink, "|Hitem:([^|]+)|")
+    if not itemString then return 0 end
+    local fields = {}
+    for field in string.gmatch(itemString, "([^:]*):?") do
+        table.insert(fields, field)
+    end
+    local numBonuses = tonumber(fields[13]) or 0
+    return numBonuses
+end
+
+---Assign item variants to winners: best variant (most bonus IDs) to highest-priority winner.
+---Modifies gewinner entries in-place by setting variantLink.
+---@param gewinner roll[]
+---@param variants itemVariant[]
+function Core.AssignVariantsToWinners(gewinner, variants)
+    local sorted = {}
+    for i, v in ipairs(variants) do sorted[i] = v end
+    table.sort(sorted, function(a, b) return a.bonusCount > b.bonusCount end)
+    for i, winner in ipairs(gewinner) do
+        if sorted[i] then
+            winner.variantLink = sorted[i].link
+        end
+    end
+end
+
+---Find the item key in an items table that shares the same base itemID.
+---@param itemID string
+---@param items table<string, table>
+---@return string? existingKey
+function Core.FindVariantKey(itemID, items)
+    for key, _ in pairs(items) do
+        if Core.ExtractItemID(key) == itemID then
+            return key
+        end
+    end
+    return nil
+end
+
 -- Attach to addon in WoW environment
 if ObisLootAddon then
     ObisLootAddon.Core = Core

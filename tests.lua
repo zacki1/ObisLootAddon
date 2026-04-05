@@ -708,6 +708,140 @@ test("handles empty list", function()
     assertEqual(#sorted, 0, "empty")
 end)
 
+
+-- ===================== ExtractItemID =====================
+print("\n=== ExtractItemID ===")
+
+test("extracts itemID from a standard link", function()
+    local link = "|Hitem:12345:0:0:0:0:0:0:0:80:0:0:0:0|h[Test Item]|r"
+    assertEqual(Core.ExtractItemID(link), "12345")
+end)
+
+test("extracts itemID from a link with bonus IDs", function()
+    local link = "|Hitem:98765:0:0:0:0:0:0:0:80:0:0:0:3:1808:40:42|h[Fancy Helm]|r"
+    assertEqual(Core.ExtractItemID(link), "98765")
+end)
+
+test("returns nil for malformed string", function()
+    assertNil(Core.ExtractItemID("not a link"))
+end)
+
+test("returns nil for nil input", function()
+    assertNil(Core.ExtractItemID(nil))
+end)
+
+-- ===================== CountBonusIDs =====================
+print("\n=== CountBonusIDs ===")
+
+test("returns 0 for a link with 0 bonus IDs", function()
+    local link = "|Hitem:12345:0:0:0:0:0:0:0:80:0:0:0:0|h[Test Item]|r"
+    assertEqual(Core.CountBonusIDs(link), 0)
+end)
+
+test("returns 3 for a link with 3 bonus IDs", function()
+    local link = "|Hitem:12345:0:0:0:0:0:0:0:80:0:0:0:3:1808:40:42|h[Test Item]|r"
+    assertEqual(Core.CountBonusIDs(link), 3)
+end)
+
+test("returns 1 for a link with 1 bonus ID", function()
+    local link = "|Hitem:12345:0:0:0:0:0:0:0:80:0:0:0:1:41|h[Test Item]|r"
+    assertEqual(Core.CountBonusIDs(link), 1)
+end)
+
+test("returns 0 for malformed string", function()
+    assertEqual(Core.CountBonusIDs("bad"), 0)
+end)
+
+test("returns 0 for nil input", function()
+    assertEqual(Core.CountBonusIDs(nil), 0)
+end)
+
+-- ===================== AssignVariantsToWinners =====================
+print("\n=== AssignVariantsToWinners ===")
+
+test("assigns best variant to highest-priority winner", function()
+    local alice = makePlayer("Alice", "guid-A", true)
+    local bob = makePlayer("Bob", "guid-B", true)
+    local winners = {
+        makeRoll(alice, 90, "mainspec"),
+        makeRoll(bob, 50, "mainspec"),
+    }
+    local variants = {
+        { link = "plain-link", bonusCount = 3 },
+        { link = "leech-link", bonusCount = 5 },
+    }
+    Core.AssignVariantsToWinners(winners, variants)
+    assertEqual(winners[1].variantLink, "leech-link", "Alice gets best")
+    assertEqual(winners[2].variantLink, "plain-link", "Bob gets plain")
+end)
+
+test("single winner gets best variant", function()
+    local alice = makePlayer("Alice", "guid-A", true)
+    local winners = { makeRoll(alice, 90, "mainspec") }
+    local variants = {
+        { link = "plain-link", bonusCount = 2 },
+        { link = "socket-link", bonusCount = 4 },
+    }
+    Core.AssignVariantsToWinners(winners, variants)
+    assertEqual(winners[1].variantLink, "socket-link", "gets best")
+end)
+
+test("empty variants sets no variantLink", function()
+    local alice = makePlayer("Alice", "guid-A", true)
+    local winners = { makeRoll(alice, 90, "mainspec") }
+    Core.AssignVariantsToWinners(winners, {})
+    assertNil(winners[1].variantLink)
+end)
+
+test("more winners than variants: extras get no variantLink", function()
+    local alice = makePlayer("Alice", "guid-A", true)
+    local bob = makePlayer("Bob", "guid-B", true)
+    local winners = {
+        makeRoll(alice, 90, "mainspec"),
+        makeRoll(bob, 50, "mainspec"),
+    }
+    local variants = {
+        { link = "only-link", bonusCount = 3 },
+    }
+    Core.AssignVariantsToWinners(winners, variants)
+    assertEqual(winners[1].variantLink, "only-link")
+    assertNil(winners[2].variantLink)
+end)
+
+test("does not mutate variants array order", function()
+    local alice = makePlayer("Alice", "guid-A", true)
+    local winners = { makeRoll(alice, 90, "mainspec") }
+    local variants = {
+        { link = "plain", bonusCount = 2 },
+        { link = "best", bonusCount = 5 },
+    }
+    Core.AssignVariantsToWinners(winners, variants)
+    assertEqual(variants[1].link, "plain", "original order preserved")
+    assertEqual(variants[2].link, "best", "original order preserved")
+end)
+
+-- ===================== FindVariantKey =====================
+print("\n=== FindVariantKey ===")
+
+test("finds existing key with matching itemID", function()
+    local items = {
+        ["|Hitem:12345:0:0:0:0:0:0:0:80:0:0:0:0|h[Helm]|r"] = { count = 1 },
+    }
+    local key = Core.FindVariantKey("12345", items)
+    assertEqual(key, "|Hitem:12345:0:0:0:0:0:0:0:80:0:0:0:0|h[Helm]|r")
+end)
+
+test("returns nil when no match", function()
+    local items = {
+        ["|Hitem:99999:0:0:0:0:0:0:0:80:0:0:0:0|h[Other]|r"] = { count = 1 },
+    }
+    assertNil(Core.FindVariantKey("12345", items))
+end)
+
+test("returns nil for empty items table", function()
+    assertNil(Core.FindVariantKey("12345", {}))
+end)
+
 -- ===================== SUMMARY =====================
 print(string.format("\n=== Results: %d/%d passed, %d failed ===\n", passed, total, failed))
 if failed > 0 then os.exit(1) end

@@ -26,6 +26,7 @@ function ObisLootAddon:BroadcastWinners(itemLink)
         gewinner = itemData.gewinner,
         traded = itemData.traded,
         bossName = itemData.bossName,
+        variants = itemData.variants,
     }
     self:SendSyncMessage(payload)
 end
@@ -189,12 +190,16 @@ function ObisLootAddon:HandleWinnersSync(payload)
             gewinner = payload.gewinner,
             traded = payload.traded,
             bossName = payload.bossName,
+            variants = payload.variants,
         }
         if not self.currentId.dropOrder then self.currentId.dropOrder = {} end
         table.insert(self.currentId.dropOrder, payload.itemLink)
     else
         itemData.gewinner = payload.gewinner
         itemData.traded = payload.traded
+        if payload.variants then
+            itemData.variants = payload.variants
+        end
     end
     self:SaveId()
     self:UpdateRollDisplay()

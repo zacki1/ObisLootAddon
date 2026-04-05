@@ -450,8 +450,12 @@ local function CreateResolvedRow(itemLink, winner, itemData, isCurrent, copyLabe
     group:SetLayout("Flow")
 
     -- Item label with copy indicator for multi-drop items
+    local displayLink = winner.variantLink or itemLink
     local extraText = copyLabel or ""
-    local itemLabel = CreateItemLabel(group, itemLink, extraText)
+    if winner.variantLink and winner.variantLink ~= itemLink then
+        extraText = extraText .. " *"
+    end
+    local itemLabel = CreateItemLabel(group, displayLink, extraText)
     itemLabel:SetRelativeWidth(0.28)
     group:AddChild(itemLabel)
 

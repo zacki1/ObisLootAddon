@@ -63,8 +63,14 @@ function ObisLootAddon:ErgebnisseAusgeben()
     end
     local gewinner = Core.ErmittleGewinner(itemData.rolls, itemData.count, self.currentId.items, tokenFilter)
 
+    -- Assign variants to winners (best variant to highest-priority winner)
+    if itemData.variants and #itemData.variants > 1 then
+        Core.AssignVariantsToWinners(gewinner, itemData.variants)
+    end
+
     for _, win in pairs(gewinner) do
-        local msg = win.rollArt .. ": " .. win.player.name .. " hat mit " .. win.roll .. " gewonnen!"
+        local displayLink = win.variantLink or self.currentItem
+        local msg = win.rollArt .. ": " .. win.player.name .. " hat mit " .. win.roll .. " gewonnen! " .. displayLink
         SendChatMessage(msg, "RAID")
     end
 
@@ -125,15 +131,38 @@ function ObisLootAddon:START_LOOT_ROLL(_, rollID)
     if not itemLink then return end
     if not Core.IsLootRelevant(quality, 4) then return end
 
-    -- Track in currentId.items as before
-    if not self.currentId.items[itemLink] then
-        self.currentId.items[itemLink] = { count = 1, gewinner = {}, rolls = {}, bossName = self.lastBossName }
+    -- Track in currentId.items with variant grouping
+    local itemID = Core.ExtractItemID(itemLink)
+    local existingKey = itemID and Core.FindVariantKey(itemID, self.currentId.items)
+
+    if existingKey and existingKey ~= itemLink then
+        -- Variant of an existing item: group under the first-seen key
+        local existing = self.currentId.items[existingKey]
+        existing.count = existing.count + 1
+        if not existing.variants then
+            existing.variants = { { link = existingKey, bonusCount = Core.CountBonusIDs(existingKey) } }
+        end
+        table.insert(existing.variants, { link = itemLink, bonusCount = Core.CountBonusIDs(itemLink) })
+        self:Print("Boss-Loot Variante erkannt: " .. itemLink .. " (x" .. existing.count .. ")")
+    elseif not self.currentId.items[itemLink] then
+        self.currentId.items[itemLink] = {
+            count = 1,
+            gewinner = {},
+            rolls = {},
+            bossName = self.lastBossName,
+            variants = { { link = itemLink, bonusCount = Core.CountBonusIDs(itemLink) } },
+        }
         if not self.currentId.dropOrder then self.currentId.dropOrder = {} end
         table.insert(self.currentId.dropOrder, itemLink)
         self:Print("Boss-Loot erkannt: " .. itemLink)
     else
-        self.currentId.items[itemLink].count = self.currentId.items[itemLink].count + 1
-        self:Print("Boss-Loot erkannt: " .. itemLink .. " x" .. self.currentId.items[itemLink].count)
+        -- Exact same link again
+        local existing = self.currentId.items[itemLink]
+        existing.count = existing.count + 1
+        if existing.variants then
+            table.insert(existing.variants, { link = itemLink, bonusCount = Core.CountBonusIDs(itemLink) })
+        end
+        self:Print("Boss-Loot erkannt: " .. itemLink .. " x" .. existing.count)
     end
     self:SaveId()
 
@@ -377,6 +406,7 @@ local function Commands(msg)
             rolls = {},
             isToken = origItem.isToken,
             bossName = origItem.bossName,
+            variants = origItem.variants,
         }
         IsReroll = true
         ObisLootAddon:RegisterEvent("CHAT_MSG_SYSTEM")

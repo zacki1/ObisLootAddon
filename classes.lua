@@ -5,6 +5,7 @@
 ---@field player player
 ---@field roll integer
 ---@field rollArt string
+---@field variantLink string?   -- assigned variant link (nil for single-variant items)
 
 ---@class tradeInfo
 ---@field itemLink string
@@ -19,6 +20,7 @@
 ---@field traded {[string]: string}?
 ---@field isToken boolean
 ---@field bossName string?          -- encounter name from ENCOUNTER_END
+---@field variants itemVariant[]?   -- variant links when grouped (nil for single items)
 
 ---@class itemDict<itemLink, itemroll>: { [string]: itemRoll}
 
@@ -47,6 +49,7 @@
 ---@field gewinner roll[]
 ---@field traded {[string]: string}?
 ---@field bossName string?           -- NEW: boss name for item creation on receiver
+---@field variants itemVariant[]?    -- variant data for grouped items
 
 ---@class syncFullPayload
 ---@field type "FULL_SYNC"
@@ -95,3 +98,12 @@
 ---@field raidId string
 ---@field active boolean
 ---@field playerName string
+
+---@class itemVariant
+---@field link string           -- Full item link for this specific variant
+---@field bonusCount integer    -- Number of bonus IDs (higher = better)
+
+---@class pendingTradeEntry
+---@field groupKey string       -- key in currentId.items (for MarkAsTraded)
+---@field variantLink string    -- specific item link (for FindItemInBags)
+---@field winnerGuid string     -- winner's GUID (for MarkAsTraded)

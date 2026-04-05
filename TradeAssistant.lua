@@ -1,4 +1,5 @@
---- TradeAssistant.lua - Trade automation: range check, initiate trade, place item, track status.
+--- TradeAssistant.lua - Trade automation: range check, initiate trade, place items, track status.
+--- Supports multi-item trades (up to 6 items per trade window).
 --- Does NOT auto-accept trades (protected API).
 
 ---Resolve a player name to a raid unit token ("raid1", "raid2", etc.)
@@ -37,9 +38,32 @@ function ObisLootAddon:IsInTradeRange(playerName)
     return CheckInteractDistance(unit, 2) and true or false
 end
 
----Start trading with a winner: open trade window and place item
+---Find all untraded items won by a specific player.
 ---@param winnerName string
----@param itemLink string
+---@return pendingTradeEntry[]
+function ObisLootAddon:GetUntradedItemsForWinner(winnerName)
+    local result = {}
+    for groupKey, itemData in pairs(self.currentId.items) do
+        if itemData.gewinner then
+            for _, winner in ipairs(itemData.gewinner) do
+                if winner.player.name == winnerName then
+                    if not self:IsTraded(groupKey, winner.player.guid) then
+                        table.insert(result, {
+                            groupKey    = groupKey,
+                            variantLink = winner.variantLink or groupKey,
+                            winnerGuid  = winner.player.guid,
+                        })
+                    end
+                end
+            end
+        end
+    end
+    return result
+end
+
+---Start trading with a winner: collect all untraded items, open trade window.
+---@param winnerName string
+---@param itemLink string  -- the specific item that triggered the trade (for context)
 function ObisLootAddon:StartTrade(winnerName, itemLink)
     if not self:IsManager() then
         self:Print("Nur Manager können Trades starten.")
@@ -57,31 +81,57 @@ function ObisLootAddon:StartTrade(winnerName, itemLink)
         return
     end
 
-    -- Store pending trade info
-    self.pendingTrade = {
+    -- Collect all untraded items for this winner
+    local items = self:GetUntradedItemsForWinner(winnerName)
+    if #items == 0 then
+        self:Print("Keine ungehandelten Items für " .. winnerName)
+        return
+    end
+
+    -- Cap at 6 (max trade slots)
+    if #items > 6 then
+        items = { unpack(items, 1, 6) }
+    end
+
+    self.pendingTrades = {
         winnerName = winnerName,
-        itemLink = itemLink,
+        items = items,
     }
+
+    -- If trade window already open with same person, just place items
+    if TradeFrame and TradeFrame:IsShown() then
+        local targetName = Ambiguate(GetUnitName("NPC", false) or "", "none")
+        if targetName == winnerName then
+            self:PlaceTradeItem()
+            return
+        else
+            self:Print("Trade-Fenster ist mit " .. targetName .. " offen, nicht " .. winnerName)
+            return
+        end
+    end
 
     InitiateTrade(unit)
 end
 
----Place the pending trade item into the trade window (called after TRADE_SHOW)
+---Place all pending trade items into sequential trade window slots.
 function ObisLootAddon:PlaceTradeItem()
-    if not self.pendingTrade then return end
+    if not self.pendingTrades then return end
 
-    local bag, slot = self:FindItemInBags(self.pendingTrade.itemLink)
-    if bag and slot then
-        C_Container.PickupContainerItem(bag, slot)
-        ClickTradeButton(1)
-        self:Print("Item in Handelsfenster gelegt: " .. self.pendingTrade.itemLink)
-    else
-        self:Print("Item nicht in Taschen gefunden: " .. self.pendingTrade.itemLink)
+    for i, entry in ipairs(self.pendingTrades.items) do
+        if i > 6 then break end
+        local bag, slot = self:FindItemInBags(entry.variantLink)
+        if bag and slot then
+            C_Container.PickupContainerItem(bag, slot)
+            ClickTradeButton(i)
+            self:Print("Slot " .. i .. ": " .. entry.variantLink)
+        else
+            self:Print("Nicht gefunden: " .. entry.variantLink)
+        end
     end
 end
 
 ---Mark an item as traded to a specific winner
----@param itemLink string
+---@param itemLink string  -- group key in currentId.items
 ---@param winnerGuid string
 function ObisLootAddon:MarkAsTraded(itemLink, winnerGuid)
     local itemData = self.currentId.items[itemLink]
@@ -109,23 +159,17 @@ function ObisLootAddon:TRADE_SHOW()
     self:PlaceTradeItem()
 end
 
----Track successful trade completion via system message
+---Track successful trade completion via system message.
+---Marks ALL items in pendingTrades as traded.
 function ObisLootAddon:UI_INFO_MESSAGE(_, _, msg)
     ---@diagnostic disable-next-line: undefined-global
-    if msg == ERR_TRADE_COMPLETE and self.pendingTrade then
-        local trade = self.pendingTrade
-        -- Find winner guid from current items
-        for _, item in pairs(self.currentId.items) do
-            for _, winner in pairs(item.gewinner) do
-                if winner.player.name == trade.winnerName then
-                    self:MarkAsTraded(trade.itemLink, winner.player.guid)
-                    return
-                end
-            end
+    if msg == ERR_TRADE_COMPLETE and self.pendingTrades then
+        for _, entry in ipairs(self.pendingTrades.items) do
+            self:MarkAsTraded(entry.groupKey, entry.winnerGuid)
         end
     end
 end
 
 function ObisLootAddon:TRADE_CLOSED()
-    self.pendingTrade = nil
+    self.pendingTrades = nil
 end

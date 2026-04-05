@@ -44,11 +44,21 @@ function ObisLootAddon:HandleLootRoll(rollID)
     self:AddToLootPool(itemLink, rollID)
 end
 
----Add an item to the loot pool (or increment count if duplicate).
+---Add an item to the loot pool (or group with existing variant).
 ---@param itemLink string
 ---@param rollID integer
 function ObisLootAddon:AddToLootPool(itemLink, rollID)
-    if not self.lootPool[itemLink] then
+    local itemID = Core.ExtractItemID(itemLink)
+
+    -- Check for existing variant group in loot pool
+    local existingKey = itemID and Core.FindVariantKey(itemID, self.lootPool)
+    if existingKey == itemLink then existingKey = nil end
+
+    if existingKey then
+        -- Variant of existing pool entry: group under first-seen key
+        table.insert(self.lootPool[existingKey].rollIDs, rollID)
+        self.lootPool[existingKey].count = self.lootPool[existingKey].count + 1
+    elseif not self.lootPool[itemLink] then
         local isToken, setName = self:IsSetItem(itemLink)
         self.lootPool[itemLink] = {
             rollIDs = { rollID },
@@ -63,6 +73,7 @@ function ObisLootAddon:AddToLootPool(itemLink, rollID)
             self:InspectRaidForToken(itemLink, setName)
         end
     else
+        -- Exact same link: just add rollID and increment count
         table.insert(self.lootPool[itemLink].rollIDs, rollID)
         self.lootPool[itemLink].count = self.lootPool[itemLink].count + 1
     end
