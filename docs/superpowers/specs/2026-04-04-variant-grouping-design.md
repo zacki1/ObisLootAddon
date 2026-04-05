@@ -117,6 +117,8 @@ function Core.AssignVariantsToWinners(gewinner, variants)
 end
 ```
 
+**Note:** When two variants have equal `bonusCount` (e.g. one has Leech, one has a Socket — both add one bonus ID), the sort order is not stable. This is acceptable because both variants are equally enhanced; neither is strictly better.
+
 ---
 
 ## Event Handling Changes (Events.lua)
@@ -137,11 +139,9 @@ The lookup needs a helper to find the existing key:
 ---@param itemID string
 ---@return string? existingKey  -- the itemLink key of the existing entry
 local function FindVariantKey(itemID)
-    for key, data in pairs(ObisLootAddon.currentId.items) do
-        if data.variants and #data.variants > 0 then
-            if Core.ExtractItemID(data.variants[1].link) == itemID then
-                return key
-            end
+    for key, _ in pairs(ObisLootAddon.currentId.items) do
+        if Core.ExtractItemID(key) == itemID then
+            return key
         end
     end
     return nil
@@ -162,6 +162,23 @@ end
 ```
 
 When announcing in raid chat, use `winner.variantLink or self.currentItem` so each winner sees which specific variant they won.
+
+### `/ola reroll` — preserve variants
+
+The reroll handler in Events.lua replaces the item entry with a fresh table. The `variants` field must be preserved alongside `count`, `isToken`, and `bossName`:
+
+```lua
+ObisLootAddon.currentId.items[ObisLootAddon.currentItem] = {
+    count    = origItem.count,
+    gewinner = {},
+    rolls    = {},
+    isToken  = origItem.isToken,
+    bossName = origItem.bossName,
+    variants = origItem.variants,   -- preserve variant data
+}
+```
+
+Without this, post-reroll winner assignment cannot assign variant links.
 
 ---
 
@@ -205,20 +222,21 @@ end
 
 ## Trade Changes (TradeAssistant.lua)
 
-### `FindItemInBags` — use variantLink
+### `pendingTrade` — separate group key from variant link
 
-When searching for the item to trade, use `winner.variantLink` (the specific variant assigned to this winner) instead of the group key:
+`pendingTrade` must carry two fields: the group key (for `MarkAsTraded` to find the item in `currentId.items`) and the variant link (for `FindItemInBags` to match the physical item in bags):
 
 ```lua
--- In UI_INFO_MESSAGE handler, when calling MarkAsTraded:
--- Pass variantLink for bag search
-
--- In StartTrade, store variantLink in pendingTrade:
+-- In StartTrade:
 self.pendingTrade = {
-    winnerName = winnerName,
-    itemLink = winner.variantLink or itemLink,
+    winnerName  = winnerName,
+    groupKey    = itemLink,                       -- key in currentId.items
+    variantLink = winner.variantLink or itemLink,  -- specific item for bag search
 }
 ```
+
+- `PlaceTradeItem` uses `self.pendingTrade.variantLink` for `FindItemInBags`
+- `UI_INFO_MESSAGE` / `MarkAsTraded` uses `self.pendingTrade.groupKey` to look up the item in `currentId.items`
 
 The `FindItemInBags` function itself stays unchanged — it already does exact `hyperlink` matching.
 
@@ -253,17 +271,40 @@ payload = {
 
 ### `HandleWinnersSync`
 
-When receiving, merge `variants` into local data:
+When receiving, merge `variants` into local data for both branches:
 
+**Item already exists locally:**
 ```lua
 if payload.variants then
     itemData.variants = payload.variants
 end
 ```
 
+**Item not yet known locally** (new item creation path):
+```lua
+self.currentId.items[payload.itemLink] = {
+    count    = payload.count or #payload.gewinner,
+    rolls    = {},
+    gewinner = payload.gewinner,
+    traded   = payload.traded,
+    bossName = payload.bossName,
+    variants = payload.variants,   -- include variants for grouped items
+}
+```
+
 ### `BroadcastFullSync` / `HandleFullSync`
 
 Already sends full `items` table, which now includes `variants`. No changes needed — variants are part of `itemData`.
+
+---
+
+## Type Definitions (classes.lua)
+
+Update `classes.lua` with:
+- New `---@class itemVariant` with fields `link` (string) and `bonusCount` (integer)
+- Add `---@field variants itemVariant[]?` to the item data class
+- Add `---@field variantLink string?` to the roll/gewinner class
+- Add `---@field variants itemVariant[]?` to `syncWinnersPayload`
 
 ---
 
