@@ -1,0 +1,60 @@
+# Changelog
+
+## [3.1.0] - 2026-04-05
+
+### Added
+- **Variant grouping** - Items with the same base item but different tertiary stats (Leech, Speed, Avoidance, Indestructible) or sockets are now grouped into a single roll. The highest-priority winner receives the best variant (most bonus properties), second winner gets the next best, and so on.
+- **Multi-item trade** - When trading with a winner, all their untraded items are placed into the trade window at once (up to 6 slots). No more opening separate trades for each item.
+- **Trade target verification** - The addon now checks that an open trade window matches the intended recipient before placing items.
+- **Variant indicator** - Resolved items in the boss panel show a `*` marker when the winner received a different variant than the group key, with the correct tooltip for that specific variant.
+- **Expandable roll details** on resolved items for all users (not just managers)
+- **Traded badge** visible to all raid members, not just the loot manager
+
+### Fixed
+- **Sync live updates** - The boss loot panel now auto-opens when loot is detected, fixing the issue where viewers saw no live updates
+- **Reroll** - Fixed phantom items appearing and the command not working (IsReroll flag not being reset, currentItem not cleared)
+- **History scroll position** - The history window no longer resets to the top when non-lootmasters click buttons
+- **Minimap button** - Fixed the button not showing for some users (removed unnecessary HasLDBDisplay check)
+
+### Changed
+- **Boss sections collapsible** in active loot mode (not just history)
+- **Roll preselect buttons** are now hidden once an item is won (for viewers)
+- **History dropdown** shows full rolls (not just preselects)
+
+## [3.0.0] - 2026-03-31
+
+### Major: Unified Boss Loot Panel
+
+The three separate UI windows (loot history, live rolls, loot popup) have been merged into a single unified boss panel that handles the entire loot lifecycle in one place.
+
+### Added
+- **Unified boss panel** (`BossLootPanel.lua`) - one window for all loot phases: pre-select, rolling, results, trade
+- **Inline live rolls** - scrollable roll area embedded in the panel, grouped by tier (MS/OS/TMog) with roll counts
+- **Expandable reroll history** - collapsed "Previous roll" section below new rolls, click to expand
+- **UIHelpers.lua** - shared color palette, backdrop constants, and styling factory functions
+- **Copy labels** on multi-drop items - resolved winners show (1/2), (2/2) when an item dropped multiple times
+- **Collapsible boss sections** in history mode - click boss name to expand/collapse item list
+- **Single range ticker** for trade buttons instead of one ticker per item (performance improvement)
+
+### Changed
+- **Dark minimal visual style** - semi-transparent backgrounds, thin borders, color-coded roll badges (MS red, OS blue, TMog purple)
+- **Boss sections** use accent markers and item counts instead of plain AceGUI headings
+- **Pre-selection buttons** are color-coded by type (MS/OS/TMog/Pass) with filled state for current selection
+- **Summary badges** show colored count per roll type (e.g. "3 MS 1 OS") instead of plain text
+- **Token info** displayed inline with class-colored names and set piece counts
+- **IsManager()** now also checks the `isLootMaster` flag, so manager controls (winner dropdown, roll, trade) work outside raid instances
+- **MainRosterGUI** restyled with dark backdrop to match the new panel
+- Panel title corrected to "ObisLootAddon"
+
+### Removed
+- `gui.lua` - replaced by BossLootPanel.lua
+- `liverolls.lua` - live rolls now inline in the panel
+- `LootPopup.lua` - pre-selection now part of the panel
+
+### Fixed
+- Manager controls (winner dropdown, start roll, trade buttons) now visible when `isLootMaster` is enabled, even outside a raid group
+- Unicode characters (arrows, bullets, checkmarks) replaced with ASCII equivalents that render correctly in WoW's default fonts
+
+## [2.1.0] and earlier
+
+See git history.
