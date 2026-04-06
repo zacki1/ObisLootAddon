@@ -250,27 +250,20 @@ local function CreatePreSelectionRow(itemLink, poolEntry)
         group:AddChild(rollBtn)
     end
 
-    -- Expand/collapse button
-    local expandBtn = AceGUI:Create("Button") --[[@as AceGUIButton]]
-    expandBtn:SetRelativeWidth(0.05)
-    expandBtn:SetText(expandedItems[itemLink] and "^" or "v")
-    expandBtn:SetCallback("OnClick", function()
-        expandedItems[itemLink] = not expandedItems[itemLink]
-        ObisLootAddon:UpdateBossPanel()
-    end)
-    group:AddChild(expandBtn)
+    -- Detail container for expand/collapse (avoids full panel rebuild)
+    local detailGroup = AceGUI:Create("SimpleGroup") --[[@as AceGUISimpleGroup]]
+    detailGroup:SetFullWidth(true)
+    detailGroup:SetLayout("List")
 
-    -- Expanded detail
-    if expandedItems[itemLink] then
+    local function fillPreSelectionDetail()
+        detailGroup:ReleaseChildren()
         local detailText = BuildDetailText(poolEntry.preSelections)
         if detailText ~= "" then
             local detail = AceGUI:Create("Label") --[[@as AceGUILabel]]
             detail:SetFullWidth(true)
             detail:SetText(detailText)
-            group:AddChild(detail)
+            detailGroup:AddChild(detail)
         end
-
-        -- Token info
         if poolEntry.isToken and poolEntry.tokenInfo and next(poolEntry.tokenInfo) then
             local tokenLines = {}
             for guid, info in pairs(poolEntry.tokenInfo) do
@@ -290,9 +283,30 @@ local function CreatePreSelectionRow(itemLink, poolEntry)
                 local tokenDetail = AceGUI:Create("Label") --[[@as AceGUILabel]]
                 tokenDetail:SetFullWidth(true)
                 tokenDetail:SetText("  " .. UI.Colorize("Token: ", UI.Colors.Rolling) .. table.concat(tokenLines, " "))
-                group:AddChild(tokenDetail)
+                detailGroup:AddChild(tokenDetail)
             end
         end
+    end
+
+    -- Expand/collapse button
+    local expandBtn = AceGUI:Create("Button") --[[@as AceGUIButton]]
+    expandBtn:SetRelativeWidth(0.05)
+    expandBtn:SetText(expandedItems[itemLink] and "^" or "v")
+    expandBtn:SetCallback("OnClick", function()
+        expandedItems[itemLink] = not expandedItems[itemLink]
+        expandBtn:SetText(expandedItems[itemLink] and "^" or "v")
+        if expandedItems[itemLink] then
+            fillPreSelectionDetail()
+        else
+            detailGroup:ReleaseChildren()
+        end
+        if currentScroll then currentScroll:DoLayout() end
+    end)
+    group:AddChild(expandBtn)
+    group:AddChild(detailGroup)
+
+    if expandedItems[itemLink] then
+        fillPreSelectionDetail()
     end
 
     return group
@@ -590,18 +604,15 @@ local function CreateResolvedRow(itemLink, winner, itemData, isCurrent, copyLabe
         end
     end
 
-    -- Expand/collapse button for roll details (all users)
-    local expandBtn = AceGUI:Create("Button") --[[@as AceGUIButton]]
-    expandBtn:SetRelativeWidth(0.05)
-    expandBtn:SetText(expandedItems[itemLink] and "^" or "v")
-    expandBtn:SetCallback("OnClick", function()
-        expandedItems[itemLink] = not expandedItems[itemLink]
-        ObisLootAddon:UpdateBossPanel()
-    end)
-    group:AddChild(expandBtn)
+    -- Detail container for expand/collapse (avoids full panel rebuild)
+    local detailGroup = AceGUI:Create("SimpleGroup") --[[@as AceGUISimpleGroup]]
+    detailGroup:SetFullWidth(true)
+    detailGroup:SetLayout("List")
 
-    -- Expanded roll details
-    if expandedItems[itemLink] and itemData.rolls and #itemData.rolls > 0 then
+    local function fillRollDetail()
+        detailGroup:ReleaseChildren()
+        if not itemData.rolls or #itemData.rolls == 0 then return end
+
         local sortedRolls = {}
         for _, r in ipairs(itemData.rolls) do table.insert(sortedRolls, r) end
         table.sort(sortedRolls, Core.SortRolls)
@@ -623,12 +634,11 @@ local function CreateResolvedRow(itemLink, winner, itemData, isCurrent, copyLabe
                 local tierHeader = AceGUI:Create("Label") --[[@as AceGUILabel]]
                 tierHeader:SetFullWidth(true)
                 tierHeader:SetText("  " .. UI.Colorize(tier.label, tier.color))
-                group:AddChild(tierHeader)
+                detailGroup:AddChild(tierHeader)
 
                 for _, roll in ipairs(tierRolls) do
                     local rollLabel = AceGUI:Create("Label") --[[@as AceGUILabel]]
                     rollLabel:SetFullWidth(true)
-                    -- Use GetPlayer to ensure metatable for deserialized data
                     local rPlayer = ObisLootAddon:GetPlayer(roll.player.guid) or roll.player
                     local name = rPlayer.GetColoredName and rPlayer:GetColoredName() or rPlayer.name
                     local mainTag = roll.player.isMain
@@ -636,10 +646,31 @@ local function CreateResolvedRow(itemLink, winner, itemData, isCurrent, copyLabe
                         or UI.Colorize(" Alt", UI.Colors.TextDim)
                     rollLabel:SetText("    " .. name .. mainTag ..
                         "  " .. UI.FormatRollBadge(roll.roll, roll.rollArt))
-                    group:AddChild(rollLabel)
+                    detailGroup:AddChild(rollLabel)
                 end
             end
         end
+    end
+
+    -- Expand/collapse button for roll details (all users)
+    local expandBtn = AceGUI:Create("Button") --[[@as AceGUIButton]]
+    expandBtn:SetRelativeWidth(0.05)
+    expandBtn:SetText(expandedItems[itemLink] and "^" or "v")
+    expandBtn:SetCallback("OnClick", function()
+        expandedItems[itemLink] = not expandedItems[itemLink]
+        expandBtn:SetText(expandedItems[itemLink] and "^" or "v")
+        if expandedItems[itemLink] then
+            fillRollDetail()
+        else
+            detailGroup:ReleaseChildren()
+        end
+        if currentScroll then currentScroll:DoLayout() end
+    end)
+    group:AddChild(expandBtn)
+    group:AddChild(detailGroup)
+
+    if expandedItems[itemLink] then
+        fillRollDetail()
     end
 
     return group
@@ -1010,9 +1041,9 @@ function ObisLootAddon:UpdateBossPanel()
     if hasActiveLoot then
         BuildActiveContent(scroll)
     else
-        -- History mode: add raid selector
+        -- History mode: embed raid selector at top of scroll content
         local historyDropdown = AceGUI:Create("Dropdown") --[[@as AceGUIDropdown]]
-        historyDropdown:SetRelativeWidth(1)
+        historyDropdown:SetFullWidth(true)
 
         local historyList = {}
         local historyOrder = {}
@@ -1031,39 +1062,19 @@ function ObisLootAddon:UpdateBossPanel()
         historyDropdown:SetList(historyList, historyOrder)
         historyDropdown:SetValue("__ALL__")
 
-        -- We need a separate wrapper for dropdown + scroll
-        -- Release current scroll, rebuild with dropdown above
-        contentWrapper:ReleaseChildren()
-
-        local innerWrapper = AceGUI:Create("SimpleGroup") --[[@as AceGUISimpleGroup]]
-        innerWrapper:SetFullWidth(true)
-        innerWrapper:SetFullHeight(true)
-        innerWrapper:SetLayout("List")
-
         historyDropdown:SetCallback("OnValueChanged", function(_, _, raidId)
-            savedScrollValue = 0
-            scroll:ReleaseChildren()
+            -- Remove everything after the dropdown, then rebuild
+            local children = scroll.children
+            for i = #children, 2, -1 do
+                children[i]:Release()
+                children[i] = nil
+            end
             BuildHistoryContent(scroll, raidId)
+            scroll:DoLayout()
         end)
 
-        innerWrapper:AddChild(historyDropdown)
-
-        -- Build default view
+        scroll:AddChild(historyDropdown)
         BuildHistoryContent(scroll, "__ALL__")
-        innerWrapper:AddChild(scroll)
-        contentWrapper:AddChild(innerWrapper)
-
-        currentScroll = scroll
-
-        if savedScrollValue > 0 then
-            C_Timer.After(0, function()
-                if currentScroll and currentScroll.localstatus then
-                    currentScroll.localstatus.scrollvalue = savedScrollValue
-                    currentScroll:FixScroll()
-                end
-            end)
-        end
-        return
     end
 
     contentWrapper:AddChild(scroll)

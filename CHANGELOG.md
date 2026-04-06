@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.1.1] - 2026-04-06
+
+### Fixed
+- **Expand/collapse lag** - Toggling roll details or pre-selection details on items no longer rebuilds the entire panel, eliminating the game freeze on click
+- **Scroll position lost on expand** - Clicking expand/collapse no longer jumps the scroll to the top; the view stays in place
+- **History empty on first open** - Fixed layout issue where the history scroll area rendered with zero height due to nested AceGUI layout incompatibility
+- **Roll details synced to viewers** - Winner broadcasts now include full roll data, so non-manager raid members can expand and see all rolls per item
+
 ## [3.1.0] - 2026-04-05
 
 ### Added

@@ -50,6 +50,7 @@
 ---@field traded {[string]: string}?
 ---@field bossName string?           -- NEW: boss name for item creation on receiver
 ---@field variants itemVariant[]?    -- variant data for grouped items
+---@field rolls roll[]?              -- full roll list for expand/collapse display
 
 ---@class syncFullPayload
 ---@field type "FULL_SYNC"

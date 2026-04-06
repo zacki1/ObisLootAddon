@@ -27,6 +27,7 @@ function ObisLootAddon:BroadcastWinners(itemLink)
         traded = itemData.traded,
         bossName = itemData.bossName,
         variants = itemData.variants,
+        rolls = itemData.rolls,
     }
     self:SendSyncMessage(payload)
 end
@@ -186,7 +187,7 @@ function ObisLootAddon:HandleWinnersSync(payload)
         -- Item not yet known locally, create it
         self.currentId.items[payload.itemLink] = {
             count = payload.count or #payload.gewinner,
-            rolls = {},
+            rolls = payload.rolls or {},
             gewinner = payload.gewinner,
             traded = payload.traded,
             bossName = payload.bossName,
@@ -199,6 +200,9 @@ function ObisLootAddon:HandleWinnersSync(payload)
         itemData.traded = payload.traded
         if payload.variants then
             itemData.variants = payload.variants
+        end
+        if payload.rolls then
+            itemData.rolls = payload.rolls
         end
     end
     self:SaveId()
