@@ -256,8 +256,30 @@ end
 ---Track previous manager status to detect rank changes
 local wasManager = false
 local hasPrompted = false
+local hasPromptedAutoPass = false
 
----Show a confirmation popup asking if the player wants to enable loot master mode
+---Show a confirmation popup asking if the player wants to enable auto-pass
+local function ShowAutoPassPrompt()
+    if hasPromptedAutoPass then return end
+    hasPromptedAutoPass = true
+    StaticPopupDialogs["OBISLOOT_AUTOPASS_PROMPT"] = {
+        text = "ObisLootAddon: Auto-Pass auf Items aktivieren?\n(Addon übernimmt die Loot-Verteilung)",
+        button1 = "Ja",
+        button2 = "Nein",
+        OnAccept = function()
+            ObisLootCharDB.autoPass = true
+            ObisLootAddon:Print("Auto-Pass |cff00ff00aktiviert|r")
+        end,
+        timeout = 0,
+        whileDead = true,
+        hideOnEscape = true,
+        preferredIndex = 3,
+    }
+    StaticPopup_Show("OBISLOOT_AUTOPASS_PROMPT")
+end
+
+---Show a confirmation popup asking if the player wants to enable loot master mode.
+---If declined, chains into the auto-pass prompt.
 local function ShowLootMasterPrompt()
     if hasPrompted then return end
     hasPrompted = true
@@ -269,6 +291,9 @@ local function ShowLootMasterPrompt()
             ObisLootCharDB.isLootMaster = true
             ObisLootAddon:Print("Loot Master Modus |cff00ff00aktiviert|r")
             ObisLootAddon:BroadcastLootMaster(true)
+        end,
+        OnCancel = function()
+            ShowAutoPassPrompt()
         end,
         timeout = 0,
         whileDead = true,
@@ -290,16 +315,27 @@ function ObisLootAddon:GROUP_ROSTER_UPDATE()
                 self:Print("Loot Master Modus |cffff0000deaktiviert|r (Raid verlassen)")
             end
         end
+        if ObisLootCharDB.autoPass then
+            ObisLootCharDB.autoPass = false
+            hasPromptedAutoPass = false
+            self:Print("Auto-Pass |cffff0000deaktiviert|r (Raid verlassen)")
+        end
         return
     end
 
     local raidId = CheckAndUpdateWeeklyId()
     if not raidId then return end
 
-    -- Check if player became manager and prompt for loot master
+    -- Check if player became manager and prompt for loot master (chains to auto-pass on decline)
     local isManager = IsPlayerManager()
     if isManager and not wasManager and not ObisLootCharDB.isLootMaster then
         ShowLootMasterPrompt()
+    elseif not isManager and not ObisLootCharDB.autoPass then
+        -- Non-managers: check if we're in a non-LFR raid and prompt for auto-pass
+        local _, _, difficultyIndex = GetInstanceInfo()
+        if difficultyIndex and difficultyIndex ~= 7 and difficultyIndex ~= 17 then
+            ShowAutoPassPrompt()
+        end
     end
     wasManager = isManager
 
@@ -314,7 +350,15 @@ end
 ---Catches instance changes even when raid roster doesn't change.
 function ObisLootAddon:ZONE_CHANGED_NEW_AREA()
     self.lastBossName = nil
-    if not IsInRaid() then return end
+    if not IsInRaid() then
+        -- Left raid: reset auto-pass
+        if ObisLootCharDB.autoPass then
+            ObisLootCharDB.autoPass = false
+            hasPromptedAutoPass = false
+            self:Print("Auto-Pass |cffff0000deaktiviert|r (Raid verlassen)")
+        end
+        return
+    end
     CheckAndUpdateWeeklyId()
 end
 

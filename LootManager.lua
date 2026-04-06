@@ -35,8 +35,8 @@ function ObisLootAddon:HandleLootRoll(rollID)
         elseif canGreed then
             RollOnLoot(rollID, LOOT_ROLL_TYPE_GREED)
         end
-    else
-        -- Everyone else: auto-pass
+    elseif ObisLootCharDB.autoPass then
+        -- Everyone else: auto-pass (only when enabled via prompt)
         RollOnLoot(rollID, LOOT_ROLL_TYPE_PASS)
     end
 

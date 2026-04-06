@@ -1,7 +1,8 @@
 --- ObisLoot.lua - Addon entry point, state initialization, AceDB, and minimap button.
 --- This file must load before all other addon files.
 
-_G.ObisLootAddon = LibStub("AceAddon-3.0"):NewAddon("ObisLootAddon", "AceEvent-3.0", "AceConsole-3.0", "AceComm-3.0", "AceSerializer-3.0")
+_G.ObisLootAddon = LibStub("AceAddon-3.0"):NewAddon("ObisLootAddon", "AceEvent-3.0", "AceConsole-3.0", "AceComm-3.0",
+"AceSerializer-3.0")
 
 ObisLootAddon.Interface = {}
 ---@class player
@@ -54,6 +55,7 @@ function ObisLootAddon:OnInitialize()
     if not ObisLootCharDB.History then ObisLootCharDB.History = {} end
     if ObisLootCharDB.isLootMaster == nil then ObisLootCharDB.isLootMaster = false end
     if ObisLootCharDB.tokenHandling == nil then ObisLootCharDB.tokenHandling = false end
+    if ObisLootCharDB.autoPass == nil then ObisLootCharDB.autoPass = false end
 
     -- Migrate legacy data from account-wide DB to per-character DB
     if ObisLootAddonDB.Ids then
