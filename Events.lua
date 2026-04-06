@@ -326,17 +326,8 @@ function ObisLootAddon:GROUP_ROSTER_UPDATE()
     local raidId = CheckAndUpdateWeeklyId()
     if not raidId then return end
 
-    -- Check if player became manager and prompt for loot master (chains to auto-pass on decline)
+    -- Track manager status for prompt gating
     local isManager = IsPlayerManager()
-    if isManager and not wasManager and not ObisLootCharDB.isLootMaster then
-        ShowLootMasterPrompt()
-    elseif not isManager and not ObisLootCharDB.autoPass then
-        -- Non-managers: check if we're in a non-LFR raid and prompt for auto-pass
-        local _, _, difficultyIndex = GetInstanceInfo()
-        if difficultyIndex and difficultyIndex ~= 7 and difficultyIndex ~= 17 then
-            ShowAutoPassPrompt()
-        end
-    end
     wasManager = isManager
 
     local memberList = self:GetRaidMembers()
@@ -360,6 +351,17 @@ function ObisLootAddon:ZONE_CHANGED_NEW_AREA()
         return
     end
     CheckAndUpdateWeeklyId()
+
+    -- Prompt when entering a non-LFR raid instance
+    local _, _, difficultyIndex = GetInstanceInfo()
+    if difficultyIndex == 7 or difficultyIndex == 17 then return end
+
+    local isManager = IsPlayerManager()
+    if isManager and not ObisLootCharDB.isLootMaster then
+        ShowLootMasterPrompt()
+    elseif not isManager and not ObisLootCharDB.autoPass then
+        ShowAutoPassPrompt()
+    end
 end
 
 ---Get sorted list of current raid members

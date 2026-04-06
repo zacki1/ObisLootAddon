@@ -7,6 +7,7 @@
 - **Multi-item trade** - When trading with a winner, all their untraded items are placed into the trade window at once (up to 6 slots). No more opening separate trades for each item.
 - **Trade target verification** - The addon now checks that an open trade window matches the intended recipient before placing items.
 - **Variant indicator** - Resolved items in the boss panel show a `*` marker when the winner received a different variant than the group key, with the correct tooltip for that specific variant.
+- **Auto-pass prompt** - When entering a non-LFR raid, the addon asks whether to enable auto-pass on loot items. Managers are asked about loot master mode first; if declined, the auto-pass prompt follows. Auto-pass is automatically disabled when leaving the raid. LFR is excluded from all addon actions.
 - **Expandable roll details** on resolved items for all users (not just managers)
 - **Traded badge** visible to all raid members, not just the loot manager
 
