@@ -822,6 +822,39 @@ local function AddBossSection(scroll, bossName, items, itemOrder, isCurrent, col
         "  " .. UI.Colorize(itemCount .. " items · " .. resolvedCount .. " resolved", UI.Colors.TextDim))
     bossLabel:SetFontObject(GameFontNormal)
 
+    -- Items container (avoids full panel rebuild on boss toggle)
+    local itemsGroup = AceGUI:Create("SimpleGroup") --[[@as AceGUISimpleGroup]]
+    itemsGroup:SetFullWidth(true)
+    itemsGroup:SetLayout("List")
+
+    local function fillBossItems()
+        itemsGroup:ReleaseChildren()
+
+        local function addItem(itemLink, data)
+            if type(itemLink) ~= "string" then return end
+
+            local result = CreateItemRow(itemLink, data, isCurrent)
+            if type(result) == "table" and result.type then
+                itemsGroup:AddChild(result)
+            elseif type(result) == "table" then
+                for _, row in ipairs(result) do
+                    itemsGroup:AddChild(row)
+                end
+            end
+        end
+
+        if itemOrder and #itemOrder > 0 then
+            for _, itemLink in ipairs(itemOrder) do
+                local data = items[itemLink]
+                if data then addItem(itemLink, data) end
+            end
+        else
+            for itemLink, data in pairs(items) do
+                addItem(itemLink, data)
+            end
+        end
+    end
+
     if collapsible then
         bossLabel:SetCallback("OnClick", function()
             if expandedBosses[bossKey] == nil then
@@ -829,40 +862,25 @@ local function AddBossSection(scroll, bossName, items, itemOrder, isCurrent, col
             else
                 expandedBosses[bossKey] = not expandedBosses[bossKey]
             end
-            ObisLootAddon:UpdateBossPanel()
+            local nowExpanded = expandedBosses[bossKey] ~= false
+            local newArrow = nowExpanded and "v " or "> "
+            bossLabel:SetText(UI.Colorize(newArrow .. (bossName or "Unknown"), { r = 1, g = 1, b = 1 }) ..
+                "  " .. UI.Colorize(itemCount .. " items · " .. resolvedCount .. " resolved", UI.Colors.TextDim))
+            if nowExpanded then
+                fillBossItems()
+            else
+                itemsGroup:ReleaseChildren()
+            end
+            if currentScroll then currentScroll:DoLayout() end
         end)
     end
 
     headerGroup:AddChild(bossLabel)
     scroll:AddChild(headerGroup)
+    scroll:AddChild(itemsGroup)
 
-    -- Items (only if expanded)
-    if not isExpanded then return end
-
-    local function addItem(itemLink, data)
-        if type(itemLink) ~= "string" then return end
-
-        local result = CreateItemRow(itemLink, data, isCurrent)
-        if type(result) == "table" and result.type then
-            -- Single widget
-            scroll:AddChild(result)
-        elseif type(result) == "table" then
-            -- Multiple rows (resolved with multiple winners)
-            for _, row in ipairs(result) do
-                scroll:AddChild(row)
-            end
-        end
-    end
-
-    if itemOrder and #itemOrder > 0 then
-        for _, itemLink in ipairs(itemOrder) do
-            local data = items[itemLink]
-            if data then addItem(itemLink, data) end
-        end
-    else
-        for itemLink, data in pairs(items) do
-            addItem(itemLink, data)
-        end
+    if isExpanded then
+        fillBossItems()
     end
 end
 
