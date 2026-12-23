@@ -426,6 +426,12 @@ test("reset is not undone by the next roster update", function()
     eq(A.currentId.roster[world.guids.Xara] ~= nil, true, "roster refilled")
 end)
 
+test("loot prompts appear only inside a raid instance", function()
+    world.instanceType = "none"
+    A:ZONE_CHANGED_NEW_AREA()
+    eq(world.popup, nil)
+end)
+
 -- ===================== SUMMARY =====================
 print(string.format("\n=== Results: %d/%d passed, %d failed ===\n", passed, passed + failed, failed))
 if failed > 0 then os.exit(1) end

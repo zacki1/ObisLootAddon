@@ -447,7 +447,7 @@ function ObisLootAddon:ZONE_CHANGED_NEW_AREA()
 
     -- Prompt when entering a non-LFR raid instance
     local _, _, difficultyIndex = GetInstanceInfo()
-    if difficultyIndex == 7 or difficultyIndex == 17 then return end
+    if instanceType ~= "raid" or difficultyIndex == 7 or difficultyIndex == 17 then return end
 
     local isManager = IsPlayerManager()
     if isManager and not ObisLootCharDB.isLootMaster then
