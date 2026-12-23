@@ -1066,14 +1066,12 @@ function ObisLootAddon:UpdateBossPanel()
     scroll:SetFullWidth(true)
     scroll:SetFullHeight(true)
 
-    -- Seed scroll value before children are added so the initial layout
-    -- uses the saved position instead of snapping to 0 (and visibly
-    -- jumping back) before a deferred restore can fire.
----@diagnostic disable-next-line: invisible
-    if savedScrollValue > 0 and scroll.localstatus then
----@diagnostic disable-next-line: invisible
-        scroll.localstatus.scrollvalue = savedScrollValue
-    end
+    -- Attach before filling: if building the content fails, the next rebuild can
+    -- still release these widgets. WoW never frees frames, so detached widgets
+    -- would leak on every rebuild. Layout runs once after all rows are added.
+    contentWrapper:AddChild(scroll)
+    currentScroll = scroll
+    scroll:PauseLayout()
 
     if hasActiveLoot then
         BuildActiveContent(scroll)
@@ -1114,18 +1112,19 @@ function ObisLootAddon:UpdateBossPanel()
         BuildHistoryContent(scroll, "__ALL__")
     end
 
-    contentWrapper:AddChild(scroll)
+    scroll:ResumeLayout()
+    scroll:DoLayout()
 
-    currentScroll = scroll
-
-    -- Restore scroll position after layout settles
+    -- Restore scroll position now, and again after the layout has settled
     if savedScrollValue > 0 then
-        C_Timer.After(0, function()
-            if currentScroll and currentScroll.localstatus then
-                currentScroll.localstatus.scrollvalue = savedScrollValue
-                currentScroll:FixScroll()
-            end
-        end)
+        local scrollValue = savedScrollValue
+        local function restoreScroll()
+            if currentScroll ~= scroll then return end
+            scroll:SetScroll(scrollValue)
+            scroll:FixScroll()
+        end
+        restoreScroll()
+        C_Timer.After(0, restoreScroll)
     end
 
     -- Start range ticker if there are trade buttons
