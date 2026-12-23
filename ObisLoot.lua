@@ -115,7 +115,10 @@ local miniButton = LibStub("LibDataBroker-1.1"):NewDataObject("ObisLootAddon", {
     end,
     OnTooltipShow = function(tooltip)
         if not tooltip or not tooltip.AddLine then return end
-        tooltip:AddLine("ObisLootAddon\n\nLinksklick: Loot anzeigen\nRechtsklick: Mains und Twinks")
+        -- One call per line: the tooltip does not get wide enough for line breaks
+        tooltip:AddLine("ObisLootAddon")
+        tooltip:AddLine("Linksklick: Loot anzeigen", 1, 1, 1)
+        tooltip:AddLine("Rechtsklick: Mains und Twinks", 1, 1, 1)
     end,
 })
 

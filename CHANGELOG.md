@@ -13,7 +13,7 @@
 - **Names with umlauts** - Can be selected as winner
 - **Finished items** - Disappear from the pre-selection of all raid members
 - **/ola reset** - Also clears the current week in the history
-- **Minimap button** - Position is saved
+- **Minimap button** - Position is saved, and the tooltip text no longer runs out of its box
 - **Prompts** - Loot master and auto-pass prompts appear only inside raid instances
 - **Combat** - The trade range check no longer calls a protected function in combat
 - **Standalone use** - The addon loads its own AceGUI widgets. Before, its windows only opened if another addon provided them
