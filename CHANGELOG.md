@@ -1,5 +1,26 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+- **Memory leak** - An error while building the loot panel left it empty and leaked all its frames on every update, until the game could run out of memory. Broken rows now show a placeholder and the panel keeps working
+- **Winner selection** - All rollers are compared by fewest wins, not only neighbouring rolls. Ties of three or more players and ties on multi-drops are handled correctly
+- **Rerolls** - Tied players can roll again after a draw, and managers get a reroll button in the panel
+- **Repeat drops** - Items that already dropped earlier in the week or on another difficulty can be rolled again
+- **Sync** - Winners of different difficulties no longer overwrite each other, and manager messages are only accepted from managers
+- **Token handling** - Separate win counts now also apply to boss drops
+- **Trades** - Items are only placed in a trade with the actual winner, and only placed items are marked as traded
+- **Names with umlauts** - Can be selected as winner
+- **Finished items** - Disappear from the pre-selection of all raid members
+- **/ola reset** - Also clears the current week in the history
+- **Minimap button** - Position is saved
+- **Prompts** - Loot master and auto-pass prompts appear only inside raid instances
+- **Combat** - The trade range check no longer calls a protected function in combat
+
+### Changed
+- **History** - Opens on the current week and keeps the last 12 recorded weeks. Older weeks are deleted
+- **Performance** - Panel updates are combined, and sync messages are smaller
+
 ## [3.1.1] - 2026-04-06
 
 ### Fixed

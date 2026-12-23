@@ -6,7 +6,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ```bash
 # Run all tests
-lua tests.lua
+lua tests.lua          # pure logic (Core.lua)
+lua tests_events.lua   # events, sync and trades against a stubbed WoW API
+lua tests_panel.lua    # loot panel with the real AceGUI, checks for frame leaks
 
 # Run tests with busted (if installed)
 busted tests.lua
