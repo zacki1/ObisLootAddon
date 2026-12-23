@@ -92,6 +92,7 @@ function ObisLootAddon:OnInitialize()
     self:RegisterEvent("CHAT_MSG_RAID_LEADER")
     self:RegisterEvent("START_LOOT_ROLL")
     self:RegisterEvent("ZONE_CHANGED_NEW_AREA")
+    self:RegisterEvent("ENCOUNTER_START")
     self:RegisterEvent("ENCOUNTER_END")
     self:RegisterEvent("TRADE_SHOW")
     self:RegisterEvent("UI_INFO_MESSAGE")
@@ -114,7 +115,7 @@ local miniButton = LibStub("LibDataBroker-1.1"):NewDataObject("ObisLootAddon", {
     end,
     OnTooltipShow = function(tooltip)
         if not tooltip or not tooltip.AddLine then return end
-        tooltip:AddLine("ObisLootAddon\n\nLeft-Click: Open\nRight-Click: Open Settings")
+        tooltip:AddLine("ObisLootAddon\n\nLinksklick: Loot anzeigen\nRechtsklick: Mains und Twinks")
     end,
 })
 

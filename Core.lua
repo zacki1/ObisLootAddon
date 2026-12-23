@@ -152,6 +152,37 @@ function Core.IsManager(raidRank)
     return raidRank >= 1
 end
 
+---Count pre-selections and find raid members who have not chosen yet.
+---@param preSelections table<string, string> guid -> selection
+---@param roster table<string, player> guid -> player
+---@return table<string, integer> counts, integer answered, integer total, string[] missing guids
+function Core.CountPreSelections(preSelections, roster)
+    local counts = { mainspec = 0, offspec = 0, transmog = 0, pass = 0 }
+    for _, selection in pairs(preSelections) do
+        if counts[selection] then counts[selection] = counts[selection] + 1 end
+    end
+    local answered, total, missing = 0, 0, {}
+    for guid in pairs(roster) do
+        total = total + 1
+        if preSelections[guid] then answered = answered + 1 else table.insert(missing, guid) end
+    end
+    table.sort(missing)
+    return counts, answered, total, missing
+end
+
+---Display order of bosses: open loot first, then the newest boss first.
+---@param bossOrder string[] oldest first
+---@param isPending fun(bossName: string): boolean
+---@return string[]
+function Core.OrderBosses(bossOrder, isPending)
+    local pending, rest = {}, {}
+    for i = #bossOrder, 1, -1 do
+        table.insert(isPending(bossOrder[i]) and pending or rest, bossOrder[i])
+    end
+    for _, bossName in ipairs(rest) do table.insert(pending, bossName) end
+    return pending
+end
+
 ---Check if a loot item meets the quality threshold
 ---@param quality integer? Item quality (0=Poor..5=Legendary)
 ---@param threshold integer Minimum quality to consider relevant

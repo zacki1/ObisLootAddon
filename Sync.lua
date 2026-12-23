@@ -365,7 +365,7 @@ function ObisLootAddon:HandlePreRoll(payload, sender)
     end
 
     self.lootPool[payload.itemLink].preSelections[payload.playerGuid] = payload.selection
-    self:UpdateLootPopup()
+    self:UpdatePreSelection(payload.itemLink)
 end
 
 ---Handle roll start signal from a manager — execute auto-roll.

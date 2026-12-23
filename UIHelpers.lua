@@ -10,7 +10,7 @@ UIHelpers.Colors = {
     MS      = { r = 0.91, g = 0.27, b = 0.38 },  -- #e94560
     OS      = { r = 0.33, g = 0.66, b = 0.71 },  -- #53a8b6
     TMog    = { r = 0.88, g = 0.69, b = 1.00 },  -- #e0b0ff
-    Pass    = { r = 0.40, g = 0.40, b = 0.40 },  -- #666666
+    Pass    = { r = 0.65, g = 0.65, b = 0.65 },  -- #a6a6a6
     Traded  = { r = 0.18, g = 0.80, b = 0.44 },  -- #2ecc71
     Rolling = { r = 1.00, g = 0.82, b = 0.00 },  -- #ffd100
     Boss    = { r = 0.77, g = 0.12, b = 0.23 },  -- #c41e3a
@@ -20,7 +20,7 @@ UIHelpers.Colors = {
     BG      = { r = 0.00, g = 0.00, b = 0.00, a = 0.85 },
     BGLight = { r = 1.00, g = 1.00, b = 1.00, a = 0.04 },
     Text    = { r = 0.80, g = 0.80, b = 0.80 },
-    TextDim = { r = 0.33, g = 0.33, b = 0.33 },
+    TextDim = { r = 0.60, g = 0.60, b = 0.60 },
 }
 
 --- Roll art to color key mapping
@@ -130,13 +130,67 @@ local function SetButtonPadding(button, padding, wordWrap)
     button.text:SetWordWrap(wordWrap)
 end
 
+local buttonHighlights = {}  -- button frame -> texture, kept because frames are reused
+
 ---Reduce the text padding of a narrow AceGUI button and keep its label on one line.
----AceGUI shares its buttons with other addons, so this is undone on release.
+---AceGUI shares its buttons with other addons, so everything is undone on release.
 ---@param button AceGUIButton
 function UIHelpers.CompactButton(button)
     SetButtonPadding(button, BUTTON_PADDING, false)
     button:SetCallback("OnRelease", function(widget)
         SetButtonPadding(widget, ACE_BUTTON_PADDING, true)
+        widget.frame:SetAlpha(1)
+        if buttonHighlights[widget.frame] then buttonHighlights[widget.frame]:Hide() end
+    end)
+end
+
+---Mark a compact button as the chosen one of a group, or remove the mark.
+---@param button AceGUIButton must have been passed to CompactButton
+---@param color table? {r, g, b}, nil removes the mark
+function UIHelpers.HighlightButton(button, color)
+    local texture = buttonHighlights[button.frame]
+    if not color then
+        if texture then texture:Hide() end
+        return
+    end
+    if not texture then
+        texture = button.frame:CreateTexture(nil, "BORDER")
+        texture:SetPoint("TOPLEFT", 3, -3)
+        texture:SetPoint("BOTTOMRIGHT", -3, 3)
+        buttonHighlights[button.frame] = texture
+    end
+    texture:SetColorTexture(color.r * 0.7, color.g * 0.7, color.b * 0.7, 1)
+    texture:Show()
+end
+
+local ACE_MIN_WIDTH, ACE_MIN_HEIGHT = 400, 200  -- set by the AceGUI frame constructor
+
+---Prepare an AceGUI window: remember size and position and close with Escape.
+---Keep the AceGUI frame strata: its containers have a fixed one, so changing only
+---the window puts frame and content on different layers. AceGUI shares its frames with other addons, so
+---everything it does not reset itself is undone on release.
+---@param window AceGUIFrame
+---@param name string global frame name, also the key of the saved position
+---@param size {width: number, height: number, minWidth: number, minHeight: number} defaults
+function UIHelpers.SetupWindow(window, name, size)
+    ObisLootCharDB.windows = ObisLootCharDB.windows or {}
+    local status = ObisLootCharDB.windows[name] or {}
+    ObisLootCharDB.windows[name] = status
+    status.width = math.max(status.width or size.width, size.minWidth)
+    status.height = math.max(status.height or size.height, size.minHeight)
+    window:SetStatusTable(status)
+
+    local frame = window.frame
+    frame:SetResizeBounds(size.minWidth, size.minHeight)
+    frame:SetClampedToScreen(true)
+
+    _G[name] = frame
+    if not tContains(UISpecialFrames, name) then table.insert(UISpecialFrames, name) end
+
+    window:SetCallback("OnRelease", function()
+        frame:SetResizeBounds(ACE_MIN_WIDTH, ACE_MIN_HEIGHT)
+        frame:SetClampedToScreen(false)
+        _G[name] = nil
     end)
 end
 
@@ -145,19 +199,45 @@ local RESIZE_SETTLE_FRAMES = 3
 local DEFER_KEY = "olaDeferLayout"
 local hookedFrames = {}          -- raw frames that already have our resize hook
 
-local function SetLayoutPaused(widget, paused)
+---Pause or resume the layout of a container and everything in it.
+function UIHelpers.SetLayoutPaused(widget, paused)
     if not widget.children then return end
     if paused then widget:PauseLayout() else widget:ResumeLayout() end
-    for _, child in ipairs(widget.children) do SetLayoutPaused(child, paused) end
+    for _, child in ipairs(widget.children) do UIHelpers.SetLayoutPaused(child, paused) end
 end
 
----Lay out a window once. A "Fill" layout does not lay out its child, so descend
+---Lay out a container with "Flow" rows. AceGUI aligns a row by the text heights of
+---the previous pass, so a new width needs a second pass to line up correctly.
+function UIHelpers.LayoutRows(container)
+    container:DoLayout()
+    container:DoLayout()
+end
+
+---Lay out one row after its content changed. The rows below are anchored to it and
+---move along, so the "List" containers around it only need their new height.
+---@param row AceGUIContainer
+function UIHelpers.LayoutRow(row)
+    UIHelpers.LayoutRows(row)
+    local list = LibStub("AceGUI-3.0"):GetLayout("List")
+    local parent = row.parent
+    while parent and parent.LayoutFunc == list do
+        local height = 0
+        for _, child in ipairs(parent.children) do
+            height = height + (child.frame.height or child.frame:GetHeight() or 0)
+        end
+        parent:LayoutFinished(nil, height)
+        parent = parent.parent
+    end
+end
+
+---Lay out a window after its size changed. A "Fill" layout does not lay out its child, so descend
 ---through those until a layout that does.
 local function LayoutWindow(widget)
     local fill = LibStub("AceGUI-3.0"):GetLayout("Fill")
     while widget and widget.children do
+        if widget.LayoutFunc ~= fill then return UIHelpers.LayoutRows(widget) end
         widget:DoLayout()
-        widget = widget.LayoutFunc == fill and widget.children[1] or nil
+        widget = widget.children[1]
     end
 end
 
@@ -189,7 +269,7 @@ function UIHelpers.DeferLayoutOnResize(window)
             return
         end
         watcher:Hide()
-        SetLayoutPaused(window, false)
+        UIHelpers.SetLayoutPaused(window, false)
         LayoutWindow(window)
     end)
 
@@ -197,7 +277,7 @@ function UIHelpers.DeferLayoutOnResize(window)
         state = window:GetUserData(DEFER_KEY)
         if not state then return end
         quietTime, quietFrames = 0, 0
-        SetLayoutPaused(window, true)
+        UIHelpers.SetLayoutPaused(window, true)
         watcher:Show()
     end)
 end
@@ -213,19 +293,6 @@ function UIHelpers.FormatRollBadge(roll, rollArt)
     return string.format("|cff%02x%02x%02x%s %d|r",
         math.floor(c.r * 255), math.floor(c.g * 255), math.floor(c.b * 255),
         label, roll)
-end
-
----Format a count badge string (e.g. "3 MS") with appropriate color.
----@param count number
----@param rollArt string "mainspec"|"offspec"|"transmog"
----@return string
-function UIHelpers.FormatCountBadge(count, rollArt)
-    local colorKey = UIHelpers.RollArtColor[rollArt] or "MS"
-    local c = UIHelpers.Colors[colorKey]
-    local label = rollArt == "mainspec" and "MS" or rollArt == "offspec" and "OS" or "TMog"
-    return string.format("|cff%02x%02x%02x%d %s|r",
-        math.floor(c.r * 255), math.floor(c.g * 255), math.floor(c.b * 255),
-        count, label)
 end
 
 ---Get a hex color string for a color table.

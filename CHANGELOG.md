@@ -21,9 +21,18 @@
 - **/ola debug loot** - Simulated items are shown in the panel again
 - **Resizing** - Dragging the size of the loot or roster window no longer recalculates every row on each step. Rows adjust once the mouse button is released
 - **Button labels** - MS, TMog, Pass, Roll and Handeln are no longer cut off
+- **Winner rows** - Raid members no longer see the winning roll twice, but whether the item was handed over
 
 ### Changed
 - **Libraries** - Updated Ace3 to r1403 and LibDBIcon to v12.1.2
+- **Loot panel** - Smaller and more compact. Open loot is at the top, then the newest boss first. Finished bosses are collapsed while loot is open
+- **Pre-selection** - Your choice is highlighted, the buttons show how many players chose them, and managers see who has not chosen yet
+- **Faster panel** - Choosing MS/OS/TMog/Pass only updates that row, your own clicks no longer wait, and player lists are filled when the mouse is over them
+- **Boss fights** - The panel closes at the pull and comes back after the fight. It stays open during trash
+- **Windows** - Remember size and position and close with Escape
+- **Winner rows** - Show the winning roll. Posting the rolls in chat moved to the expanded details
+- **Roster window** - Has a search field and explains the checkboxes
+- **Language** - All panel texts are German
 - **History** - Opens on the current week and keeps the last 12 recorded weeks. Older weeks are deleted
 - **Performance** - Panel updates are combined, and sync messages are smaller
 

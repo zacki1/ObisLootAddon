@@ -31,6 +31,7 @@ end
 CreateFrame=function(_,name,parent) FRAMES=FRAMES+1; local f=obj("F"); f.name=name; f.p=parent
   if name then _G[name]=f; for _,s in ipairs{"Left","Middle","Right","Button","Text","Icon"} do _G[name..s]=obj("t") end end return f end
 CreateFont=function() return obj("font") end
+UISpecialFrames={}; tContains=function(t,v) for _,x in ipairs(t) do if x==v then return true end end return false end
 UIParent=obj("F"); GameTooltip=obj("F"); GameFontNormal=obj("f"); GameFontHighlightSmall=obj("f"); GameFontHighlight=obj("f"); CLOSE="Close"
 PlaySound=function()end GetCursorInfo=function()end hooksecurefunc=function()end GetTime=os.clock
 TIMERS={}
@@ -125,6 +126,46 @@ test("a burst of updates causes one rebuild", function()
     assert(count == 1, count .. " rebuilds")
 end)
 
+test("own clicks replace a waiting update and rebuild once", function()
+    local original, after, count, delays = A.RebuildBossPanel, C_Timer.After, 0, {}
+    A.RebuildBossPanel = function() count = count + 1 end
+    C_Timer.After = function(delay, f) table.insert(delays, delay); after(delay, f) end
+    A:UpdateBossPanel()
+    A:UpdateBossPanel(true)
+    A:UpdateBossPanel(true)
+    A:UpdateBossPanel()
+    flush()
+    A.RebuildBossPanel, C_Timer.After = original, after
+    assert(count == 1, count .. " rebuilds")
+    assert(#delays == 2 and delays[2] == 0, "click does not wait")
+end)
+
+test("a pre-selection only refreshes its own row", function()
+    MANAGER = true
+    local link = A.currentId.dropOrder[1]
+    local item = A.currentId.items[link]
+    local winners = item.gewinner
+    item.gewinner = {}
+    A.lootPool[link] = { rollIDs = {}, count = 1, preSelections = {} }
+    rebuild()
+    local original, rebuilds = A.RebuildBossPanel, 0
+    A.RebuildBossPanel = function() rebuilds = rebuilds + 1 end
+    A.lootPool[link].preSelections[g(1)] = "offspec"
+    A:UpdatePreSelection(link)
+    flush()
+    assert(rebuilds == 0, "row updated in place")
+    A:UpdatePreSelection("|Hitem:999:|h[not shown]|h")
+    flush()
+    assert(rebuilds == 1, "unknown rows still rebuild")
+    A.lootPool[link] = { rollIDs = {}, count = 1, preSelections = {} }
+    A:UpdatePreSelection(link)
+    flush()
+    assert(rebuilds == 2, "a replaced entry rebuilds")
+    A.RebuildBossPanel = original
+    A.lootPool[link], item.gewinner = nil, winners
+    rebuild()
+end)
+
 test("reopening the panel adds no hooks or frames", function()
     A:ToggleBossPanel(); A:ToggleBossPanel()
     local frames, hooks = FRAMES, HOOKS
@@ -153,7 +194,7 @@ test("selected history raid survives a rebuild", function()
     assert(dropdown:GetValue() == "W-2026-01-07", tostring(dropdown:GetValue()))
 end)
 
-test("dragging the window size lays out the rows once", function()
+test("dragging the window size lays out the rows only afterwards", function()
     local AceGUI = LibStub("AceGUI-3.0")
     local create, createFrame = AceGUI.Create, CreateFrame
     local mouseDown, watcher, scroll = true, nil, nil
@@ -182,14 +223,50 @@ test("dragging the window size lays out the rows once", function()
     for _ = 1, 10 do resize(); frames(1) end
     assert(passes == 0, passes .. " passes between slow frames")
     frames(5)
-    assert(passes == 1, passes .. " passes after dragging")
+    assert(passes == 2, passes .. " passes after dragging")  -- see LayoutRows
     assert(not scroll.LayoutPaused and not window.LayoutPaused, "layout resumed")
 
     -- Closing during a resize must not touch the released widgets
     resize()
     window:SetUserData("olaDeferLayout", nil)
     frames(5)
-    assert(passes == 1 and not watcher.shown, "stopped after closing")
+    assert(passes == 2 and not watcher.shown, "stopped after closing")
+end)
+
+test("a boss fight hides the panel and brings it back", function()
+    A.currentItem = nil
+    local opened
+    local toggle = A.ToggleBossPanel
+    A.ToggleBossPanel = function(self) opened = not opened; toggle(self) end
+    A:HidePanelForFight()  -- closes it if a previous test left it open
+    A:RestorePanelAfterFight()
+    opened = nil
+    A:HidePanelForFight()
+    assert(opened == true, "closed at the pull")
+    A.currentItem = A.currentId.dropOrder[1]
+    rebuild()
+    assert(opened == true, "stays closed during the fight")
+    A:RestorePanelAfterFight()
+    assert(opened == false, "reopened after the fight")
+    A.ToggleBossPanel, A.currentItem = toggle, nil
+end)
+
+test("window size and position are saved, shared frames are restored", function()
+    local AceGUI = LibStub("AceGUI-3.0")
+    local window = AceGUI:Create("Frame")
+    local bounds
+    window.frame.SetResizeBounds = function(_, w, h) bounds = w .. "x" .. h end
+    local strata
+    window.frame.SetFrameStrata = function(_, value) strata = value end
+    local size = { width = 520, height = 400, minWidth = 480, minHeight = 200 }
+    A.UIHelpers.SetupWindow(window, "TestWindow", size)
+    local saved = ObisLootCharDB.windows.TestWindow
+    assert(window.status == saved and saved.width == 520, "status table is saved")
+    assert(bounds == "480x200" and TestWindow == window.frame, "set up")
+    assert(strata == nil, "window stays on the layer of its AceGUI content")
+    window:Release()
+    assert(bounds == "400x200" and TestWindow == nil, "restored")
+    assert(ObisLootCharDB.windows.TestWindow == saved and saved.width == 520, "kept after closing")
 end)
 
 test("released buttons get their AceGUI padding back", function()

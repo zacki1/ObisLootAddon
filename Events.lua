@@ -33,7 +33,7 @@ function ObisLootAddon:StopCurrentRoll()
     self:SaveId()
     if status == "draw" then
         -- Draw: leave item active for reroll; keep CHAT_MSG_SYSTEM registered
-        self:UpdateBossPanel()
+        self:UpdateBossPanel(true)
         return
     end
     self:UnregisterEvent("CHAT_MSG_SYSTEM")
@@ -245,6 +245,11 @@ function ObisLootAddon:AppendDropOrder(itemLink)
     table.insert(order, itemLink)
 end
 
+---Loot is distributed between fights: hide the panel during a boss fight
+function ObisLootAddon:ENCOUNTER_START()
+    self:HidePanelForFight()
+end
+
 ---Track boss name when encounter ends successfully
 function ObisLootAddon:ENCOUNTER_END(_, _, encounterName, _, _, success)
     if success == 1 then
@@ -252,6 +257,7 @@ function ObisLootAddon:ENCOUNTER_END(_, _, encounterName, _, _, success)
         -- New boss kill: allow panel to auto-open again for the fresh loot cycle
         self:ResetPanelDismissed()
     end
+    self:RestorePanelAfterFight()
 end
 
 ---Process incoming roll system messages
@@ -502,7 +508,9 @@ end
 ---Print roll list to raid chat
 ---@param item string
 function ObisLootAddon:PrintListInChat(item)
-    local list = ObisLootCharDB.Ids[0].items[item].rolls
+    local itemData = self.currentId.items[item]
+    if not itemData then return end
+    local list = itemData.rolls
     for i, roll in pairs(list) do
         SendChatMessage(i .. ". " .. roll.player.name .. " mit " .. roll.roll .. " " .. roll.rollArt, "RAID")
     end

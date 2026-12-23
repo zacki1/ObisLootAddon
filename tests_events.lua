@@ -84,6 +84,7 @@ assert(loadfile("player.lua"))("ObisLootAddon", {})
 for _, file in ipairs({ "Events.lua", "TradeAssistant.lua", "Sync.lua", "LootManager.lua", "DebugMode.lua" }) do dofile(file) end
 local noop = function() end
 A.UpdateBossPanel, A.UpdateLootPopup, A.UpdateRollDisplay, A.ResetPanelDismissed = noop, noop, noop, noop
+A.HidePanelForFight, A.RestorePanelAfterFight, A.UpdatePreSelection = noop, noop, noop
 A.InspectRaidForToken = noop
 function A:IsSetItem() return world.isToken, world.isToken and "Set" or nil end
 

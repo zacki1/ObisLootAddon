@@ -96,8 +96,7 @@ function ObisLootAddon:SetPreSelection(itemLink, selection)
     -- Broadcast to raid
     self:BroadcastPreRoll(itemLink, myGuid, UnitName("player"), selection)
 
-    -- Update popup
-    self:UpdateLootPopup()
+    self:UpdatePreSelection(itemLink)
 end
 
 ---Execute auto-roll for the local player based on their pre-selection.
@@ -159,5 +158,5 @@ function ObisLootAddon:StartLootRoll(itemLink)
     self:ExecuteAutoRoll(itemLink)
 
     -- Update UI
-    self:UpdateRollDisplay()
+    self:UpdateRollDisplay(true)
 end

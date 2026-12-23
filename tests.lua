@@ -869,6 +869,25 @@ test("short history stays untouched", function()
     assertEqual(#Core.SortedRaidIds(history), 2)
 end)
 
+-- ===================== PANEL DATA =====================
+print("\n=== Panel data ===")
+
+test("pre-selections are counted and missing players listed", function()
+    local roster = { a = {}, b = {}, c = {}, d = {} }
+    local counts, answered, total, missing =
+        Core.CountPreSelections({ a = "mainspec", b = "pass", x = "mainspec" }, roster)
+    assertEqual(counts.mainspec, 2)
+    assertEqual(counts.pass, 1)
+    assertEqual(answered, 2)  -- x is not in the raid
+    assertEqual(total, 4)
+    assertEqual(table.concat(missing, ","), "c,d")
+end)
+
+test("open loot comes first, then the newest boss", function()
+    local order = Core.OrderBosses({ "A", "B", "C", "D" }, function(name) return name == "B" end)
+    assertEqual(table.concat(order, ","), "B,D,C,A")
+end)
+
 -- ===================== SUMMARY =====================
 print(string.format("\n=== Results: %d/%d passed, %d failed ===\n", passed, total, failed))
 if failed > 0 then os.exit(1) end

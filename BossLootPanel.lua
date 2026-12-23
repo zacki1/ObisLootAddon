@@ -10,10 +10,13 @@ local UI = ObisLootAddon.UIHelpers
 local createdWidgets = nil
 
 ---Create an AceGUI widget and remember it while a row is being built.
+---Containers start paused, otherwise they lay out everything for each added child.
+---RebuildBossPanel resumes them once the content is complete.
 ---@param widgetType string
 local function CreateWidget(widgetType)
     local widget = AceGUI:Create(widgetType)
     if createdWidgets then table.insert(createdWidgets, widget) end
+    if widget.children then widget:PauseLayout() end
     return widget
 end
 
@@ -25,13 +28,25 @@ local expandedBosses = {}     -- tracks which boss sections are expanded (histor
 local expandedRerolls = {}    -- tracks which items show previous roll
 local rangeTicker = nil       -- single ticker for all trade range checks
 local tradeButtons = {}       -- {frame, winnerName, itemLink} refs for range updates
+local preSelectionRows = {}   -- itemLink -> function that refreshes the row in place
 local savedScrollValue = 0
 local currentScroll = nil     -- reference to active ScrollFrame widget
 local selectedRaidId = nil    -- raid shown in history mode (nil = current or newest)
+local lastRollingItem = nil   -- item being rolled at the last rebuild
+local inFight = false         -- boss fight in progress, do not open the panel
+local reopenAfterFight = false
 local userDismissedPanel = false  -- true when user closed panel while loot was active
 
 local ROLL_ART_LIST = { "mainspec", "offspec", "transmog" }
 local ROLL_ART_LABELS = { "MS", "OS", "TMog" }
+
+-- Small by default: loot is handed out while the raid moves to the next boss
+local PANEL_SIZE = { width = 520, height = 400, minWidth = 480, minHeight = 200 }
+
+---Label of the trade button: green in trade range, grey otherwise
+local function TradeButtonText(inRange)
+    return UI.Colorize("Handeln", inRange and UI.Colors.Traded or UI.Colors.TextDim)
+end
 
 -- ============================================================================
 -- Range ticker (single ticker for all trade buttons)
@@ -54,11 +69,7 @@ local function StartRangeTicker()
         for _, entry in ipairs(tradeButtons) do
             if entry.button and entry.button.frame and entry.button.frame:IsShown() then
                 local inRange = ObisLootAddon:IsInTradeRange(entry.winnerName)
-                if inRange then
-                    entry.button:SetText("|cff2ecc71o|r" .. " Handeln")
-                else
-                    entry.button:SetText("|cffe74c3co|r" .. " Handeln")
-                end
+                entry.button:SetText(TradeButtonText(inRange))
             end
         end
     end)
@@ -71,8 +82,7 @@ end
 local function CreatePanelFrame()
     local frame = AceGUI:Create("Frame") --[[@as AceGUIFrame]]
     frame:SetTitle("ObisLootAddon")
-    frame:SetWidth(520)
-    frame:SetHeight(500)
+    UI.SetupWindow(frame, "ObisLootAddonPanel", PANEL_SIZE)
     frame:SetLayout("Fill")
     frame:SetCallback("OnClose", function(widget)
         StopRangeTicker()
@@ -85,6 +95,7 @@ local function CreatePanelFrame()
         PanelFrame = nil
         contentWrapper = nil
         tradeButtons = {}
+        preSelectionRows = {}
     end)
 ---@diagnostic disable-next-line: invisible
     frame.statustext:GetParent():Hide()
@@ -96,6 +107,22 @@ local function CreatePanelFrame()
     UI.DeferLayoutOnResize(frame)
 
     return frame
+end
+
+---Fill a dropdown with all raid members once the mouse is over it. Filling creates
+---one widget per member, which is slow when done for every row of each rebuild.
+---@param dropdown AceGUIDropdown
+local function FillWithMembersOnHover(dropdown)
+    local filled = false
+    dropdown:SetCallback("OnEnter", function()
+        if filled then return end
+        filled = true
+        local names, nameOrder = ObisLootAddon:GetMemberListOfCurrentId()
+        dropdown:SetList(names, nameOrder)
+        -- Limit the pullout to the panel height. AceGUI resets this on release.
+---@diagnostic disable-next-line: invisible, undefined-field
+        dropdown.pullout:SetMaxHeight(math.min(#nameOrder * 24 + 34, PanelFrame.frame:GetHeight()))
+    end)
 end
 
 ---Class-colored name. Players from sync messages or saved data are plain tables
@@ -114,78 +141,64 @@ end
 ---@param parent AceGUIContainer
 ---@param itemLink string
 ---@return AceGUIInteractiveLabel
-local function CreateItemLabel(parent, itemLink, extraText)
-    local item = Item:CreateFromItemLink(itemLink)
+local ICON_WIDTH = 0.04
+
+---Add icon and name of an item to a row, both with the item tooltip.
+---The icon is a widget of its own because AceGUI puts label images above texts
+---narrower than 200.
+---@param group AceGUISimpleGroup
+---@param itemLink string
+---@param relativeWidth number width of icon and name together
+---@param extraText string?
+local function AddItemLabel(group, itemLink, relativeWidth, extraText)
+    local icon = CreateWidget("InteractiveLabel") --[[@as AceGUIInteractiveLabel]]
+    icon:SetImage(Item:CreateFromItemLink(itemLink):GetItemIcon() --[[@as number]])
+    icon:SetRelativeWidth(ICON_WIDTH)
     local label = CreateWidget("InteractiveLabel") --[[@as AceGUIInteractiveLabel]]
-    label:SetImage(item:GetItemIcon() --[[@as number]])
     label:SetText(itemLink .. (extraText or ""))
-    label:SetCallback("OnEnter", function()
+    label:SetRelativeWidth(relativeWidth - ICON_WIDTH)
+
+    for _, widget in ipairs({ icon, label }) do
+        widget:SetCallback("OnEnter", function()
 ---@diagnostic disable-next-line: invisible
-        GameTooltip:SetOwner(label.frame, "ANCHOR_TOP")
-        GameTooltip:SetHyperlink(itemLink)
-        GameTooltip:Show()
-    end)
-    label:SetCallback("OnLeave", function() GameTooltip:Hide() end)
-    return label
+            GameTooltip:SetOwner(widget.frame, "ANCHOR_TOP")
+            GameTooltip:SetHyperlink(itemLink)
+            GameTooltip:Show()
+        end)
+        widget:SetCallback("OnLeave", function() GameTooltip:Hide() end)
+        group:AddChild(widget)
+    end
 end
 
 -- ============================================================================
 -- Selection buttons (MS/OS/TMog/Pass)
 -- ============================================================================
 
-local function CreateSelectionButton(itemLink, selection, labelText, currentSelection, eligible)
-    local btn = CreateWidget("Button") --[[@as AceGUIButton]]
-    btn:SetRelativeWidth(0.10)
-    UI.CompactButton(btn)
+-- Relative widths, wide enough for a two-digit count at the minimum window size
+local SELECTIONS = {
+    { key = "mainspec", label = "MS",   width = 0.10 },
+    { key = "offspec",  label = "OS",   width = 0.10 },
+    { key = "transmog", label = "TMog", width = 0.13 },
+    { key = "pass",     label = "Pass", width = 0.12 },
+}
 
-    local colorKey = UI.RollArtColor[selection] or "Pass"
-    local c = UI.Colors[colorKey] or UI.Colors.Pass
-
-    if currentSelection == selection then
-        -- Active: filled colored
-        btn:SetText("|cff" .. UI.ColorToHex(c) .. labelText .. "|r")
-    else
-        btn:SetText(labelText)
-    end
-
-    if eligible == false then
-        btn:SetDisabled(true)
-    end
-
-    btn:SetCallback("OnClick", function()
-        ObisLootAddon:SetPreSelection(itemLink, selection)
-    end)
-    return btn
-end
-
--- ============================================================================
--- Build pre-selection summary badges
--- ============================================================================
-
-local function BuildSummaryBadges(preSelections)
-    local counts = { mainspec = 0, offspec = 0, transmog = 0, pass = 0 }
-    for _, sel in pairs(preSelections) do
-        if counts[sel] then counts[sel] = counts[sel] + 1 end
-    end
-
-    local parts = {}
-    if counts.mainspec > 0 then
-        table.insert(parts, UI.FormatCountBadge(counts.mainspec, "mainspec"))
-    end
-    if counts.offspec > 0 then
-        table.insert(parts, UI.FormatCountBadge(counts.offspec, "offspec"))
-    end
-    if counts.transmog > 0 then
-        table.insert(parts, UI.FormatCountBadge(counts.transmog, "transmog"))
-    end
-    return table.concat(parts, " ")
+---Show how many players chose this button and whether it is the player's choice.
+local function UpdateSelectionButton(btn, selection, count, currentSelection)
+    local label = selection.label
+    if count > 0 then label = label .. " " .. count end
+    local isChosen = currentSelection == selection.key
+    if isChosen then label = UI.Colorize(label, { r = 1, g = 1, b = 1 }) end
+    UI.HighlightButton(btn, isChosen and UI.Colors[UI.RollArtColor[selection.key] or "Pass"] or nil)
+---@diagnostic disable-next-line: invisible
+    btn.frame:SetAlpha(currentSelection and not isChosen and 0.6 or 1)
+    btn:SetText(label)
 end
 
 -- ============================================================================
 -- Build expanded detail text (who selected what)
 -- ============================================================================
 
-local function BuildDetailText(preSelections)
+local function BuildDetailText(preSelections, missing)
     local groups = { mainspec = {}, offspec = {}, transmog = {}, pass = {} }
     for guid, sel in pairs(preSelections) do
         if groups[sel] then
@@ -209,6 +222,14 @@ local function BuildDetailText(preSelections)
     if #groups.pass > 0 then
         table.insert(lines, "  " .. UI.Colorize("Pass: ", UI.Colors.Pass) .. table.concat(groups.pass, ", "))
     end
+    if #missing > 0 then
+        local names = {}
+        for _, guid in ipairs(missing) do
+            local player = ObisLootAddon:GetPlayer(guid)
+            if player then table.insert(names, player:GetColoredName()) end
+        end
+        table.insert(lines, "  " .. UI.Colorize("Fehlt: ", UI.Colors.Rolling) .. table.concat(names, ", "))
+    end
     return table.concat(lines, "\n")
 end
 
@@ -226,33 +247,53 @@ local function CreatePreSelectionRow(itemLink, poolEntry)
     local tokenTag = poolEntry.isToken and " |cffffff00[Set]|r" or ""
 
     -- Item label
-    local itemLabel = CreateItemLabel(group, itemLink, countText .. tokenTag)
-    itemLabel:SetRelativeWidth(0.25)
-    group:AddChild(itemLabel)
+    AddItemLabel(group, itemLink, isManager and 0.30 or 0.39, countText .. tokenTag)
 
     -- Selection buttons
-    local myGuid = UnitGUID("player")
-    local currentSel = poolEntry.preSelections[myGuid]
     local eligible = true
     if poolEntry.isToken and ObisLootCharDB.tokenHandling then
         eligible = IsEquippableItem(itemLink)
     end
 
-    group:AddChild(CreateSelectionButton(itemLink, "mainspec", "MS", currentSel, eligible))
-    group:AddChild(CreateSelectionButton(itemLink, "offspec", "OS", currentSel, eligible))
-    group:AddChild(CreateSelectionButton(itemLink, "transmog", "TMog", currentSel, nil))
-    group:AddChild(CreateSelectionButton(itemLink, "pass", "Pass", currentSel, nil))
+    local buttons = {}
+    for i, selection in ipairs(SELECTIONS) do
+        local btn = CreateWidget("Button") --[[@as AceGUIButton]]
+        btn:SetRelativeWidth(selection.width)
+        UI.CompactButton(btn)
+        if not eligible and (selection.key == "mainspec" or selection.key == "offspec") then
+            btn:SetDisabled(true)
+        end
+        btn:SetCallback("OnClick", function()
+            ObisLootAddon:SetPreSelection(itemLink, selection.key)
+        end)
+        group:AddChild(btn)
+        buttons[i] = btn
+    end
 
-    -- Summary badges
+    -- How many raid members have chosen
     local summary = CreateWidget("Label") --[[@as AceGUILabel]]
-    summary:SetRelativeWidth(isManager and 0.18 or 0.28)
-    summary:SetText(BuildSummaryBadges(poolEntry.preSelections))
+    summary:SetRelativeWidth(0.10)
+    summary:SetJustifyH("CENTER")
     group:AddChild(summary)
+
+    local missing
+    local function updateSelections()
+        local counts, answered, total
+        counts, answered, total, missing =
+            Core.CountPreSelections(poolEntry.preSelections, ObisLootAddon.currentId.roster)
+        local currentSelection = poolEntry.preSelections[UnitGUID("player")]
+        for i, selection in ipairs(SELECTIONS) do
+            UpdateSelectionButton(buttons[i], selection, counts[selection.key], currentSelection)
+        end
+        summary:SetText(UI.Colorize(answered .. "/" .. total,
+            answered >= total and UI.Colors.Traded or UI.Colors.Text))
+    end
+    updateSelections()
 
     -- Roll button (manager)
     if isManager then
         local rollBtn = CreateWidget("Button") --[[@as AceGUIButton]]
-        rollBtn:SetRelativeWidth(0.10)
+        rollBtn:SetRelativeWidth(0.09)
         UI.CompactButton(rollBtn)
         rollBtn:SetText(UI.Colorize("Roll", UI.Colors.Traded))
         rollBtn:SetCallback("OnClick", function()
@@ -268,7 +309,7 @@ local function CreatePreSelectionRow(itemLink, poolEntry)
 
     local function fillPreSelectionDetail()
         detailGroup:ReleaseChildren()
-        local detailText = BuildDetailText(poolEntry.preSelections)
+        local detailText = BuildDetailText(poolEntry.preSelections, missing)
         if detailText ~= "" then
             local detail = CreateWidget("Label") --[[@as AceGUILabel]]
             detail:SetFullWidth(true)
@@ -312,13 +353,23 @@ local function CreatePreSelectionRow(itemLink, poolEntry)
         else
             detailGroup:ReleaseChildren()
         end
-        if currentScroll then currentScroll:DoLayout() end
+        UI.LayoutRow(group)
     end)
     group:AddChild(expandBtn)
     group:AddChild(detailGroup)
 
     if expandedItems[itemLink] then
         fillPreSelectionDetail()
+    end
+
+    preSelectionRows[itemLink] = function()
+        -- The item dropped again: this row shows the old entry
+        if ObisLootAddon.lootPool[itemLink] ~= poolEntry then return ObisLootAddon:UpdateBossPanel() end
+        updateSelections()
+        if expandedItems[itemLink] then
+            fillPreSelectionDetail()
+            UI.LayoutRow(group)
+        end
     end
 
     return group
@@ -334,19 +385,17 @@ local function CreateRollingRow(itemLink, itemData)
     group:SetLayout("Flow")
 
     -- Item label + rolling indicator
-    local itemLabel = CreateItemLabel(group, itemLink)
-    itemLabel:SetRelativeWidth(0.50)
-    group:AddChild(itemLabel)
+    AddItemLabel(group, itemLink, 0.50)
 
     local isReroll = ObisLootAddon.rerollArchive and ObisLootAddon.rerollArchive[itemLink]
     local statusLabel = CreateWidget("Label") --[[@as AceGUILabel]]
     statusLabel:SetRelativeWidth(0.50)
     if itemData.drawCandidates then
-        statusLabel:SetText(UI.Colorize("* Unentschieden", UI.Colors.TradeOOR))
+        statusLabel:SetText(UI.Colorize("Unentschieden", UI.Colors.TradeOOR))
     elseif isReroll then
-        statusLabel:SetText(UI.Colorize("* Reroll", UI.Colors.Rolling))
+        statusLabel:SetText(UI.Colorize("Reroll läuft", UI.Colors.Rolling))
     else
-        statusLabel:SetText(UI.Colorize("* Rolling...", UI.Colors.Rolling))
+        statusLabel:SetText(UI.Colorize("Würfeln läuft", UI.Colors.Rolling))
     end
     group:AddChild(statusLabel)
 
@@ -354,7 +403,6 @@ local function CreateRollingRow(itemLink, itemData)
     local rollScroll = CreateWidget("ScrollFrame") --[[@as AceGUIScrollFrame]]
     rollScroll:SetLayout("List")
     rollScroll:SetFullWidth(true)
-    rollScroll:SetHeight(200)
 
     local rolls = itemData.rolls or {}
     table.sort(rolls, Core.SortRolls)
@@ -368,8 +416,7 @@ local function CreateRollingRow(itemLink, itemData)
     -- Header
     local headerLabel = CreateWidget("Label") --[[@as AceGUILabel]]
     headerLabel:SetFullWidth(true)
-    headerLabel:SetText(UI.Colorize("LIVE ROLLS", UI.Colors.TextDim) ..
-        "   " .. UI.Colorize(rolledCount .. " rolled · " .. pendingCount .. " pending", UI.Colors.TextDim))
+    headerLabel:SetText(UI.Colorize(rolledCount .. " gewürfelt · " .. pendingCount .. " ausstehend", UI.Colors.TextDim))
     rollScroll:AddChild(headerLabel)
 
     -- Group by tier
@@ -399,7 +446,7 @@ local function CreateRollingRow(itemLink, itemData)
                 rollLabel:SetFullWidth(true)
                 local mainTag = roll.player.isMain and
                     UI.Colorize(" Main", UI.Colors.TextDim) or
-                    UI.Colorize(" Alt", UI.Colors.TextDim)
+                    UI.Colorize(" Twink", UI.Colors.TextDim)
                 rollLabel:SetText("  " .. ColoredNameOf(roll.player) .. mainTag ..
                     "  " .. UI.FormatRollBadge(roll.roll, roll.rollArt))
                 rollScroll:AddChild(rollLabel)
@@ -410,10 +457,12 @@ local function CreateRollingRow(itemLink, itemData)
     if #rolls == 0 then
         local waitLabel = CreateWidget("Label") --[[@as AceGUILabel]]
         waitLabel:SetFullWidth(true)
-        waitLabel:SetText(UI.Colorize("  Waiting for rolls...", UI.Colors.TextDim))
+        waitLabel:SetText(UI.Colorize("  Warte auf Würfe...", UI.Colors.TextDim))
         rollScroll:AddChild(waitLabel)
     end
 
+    -- As high as needed: header, one line per roll and tier
+    rollScroll:SetHeight(math.min(170, 14 * (#rollScroll.children + 1)))
     group:AddChild(rollScroll)
 
     -- Reroll: expandable previous roll section
@@ -428,14 +477,14 @@ local function CreateRollingRow(itemLink, itemData)
 
         local reason = ""
         if prevData and prevData.drawCandidates then
-            reason = ", tie"
+            reason = ", Gleichstand"
         end
         prevBtn:SetText((isExpanded and "  v " or "  > ") ..
-            UI.Colorize("Previous roll", UI.Colors.TextDim) ..
-            UI.Colorize(" (" .. prevCount .. " rolls" .. reason .. ")", UI.Colors.TextDim))
+            UI.Colorize("Vorheriger Wurf", UI.Colors.TextDim) ..
+            UI.Colorize(" (" .. prevCount .. " Würfe" .. reason .. ")", UI.Colors.TextDim))
         prevBtn:SetCallback("OnClick", function()
             expandedRerolls[itemLink] = not expandedRerolls[itemLink]
-            ObisLootAddon:UpdateBossPanel()
+            ObisLootAddon:UpdateBossPanel(true)
         end)
         group:AddChild(prevBtn)
 
@@ -464,7 +513,7 @@ local function CreateRollingRow(itemLink, itemData)
                 ObisLootAddon:StartReroll()
             end)
         else
-            stopBtn:SetText(UI.Colorize("[X] Stop Roll", UI.Colors.TradeOOR))
+            stopBtn:SetText("Roll beenden")
             stopBtn:SetCallback("OnClick", function()
                 ObisLootAddon:StopCurrentRoll()
             end)
@@ -490,20 +539,17 @@ local function CreateResolvedRow(itemLink, winner, itemData, isCurrent, copyLabe
     if winner.variantLink and winner.variantLink ~= itemLink then
         extraText = extraText .. " *"
     end
-    local itemLabel = CreateItemLabel(group, displayLink, extraText)
-    itemLabel:SetRelativeWidth(0.28)
-    group:AddChild(itemLabel)
+    AddItemLabel(group, displayLink, 0.31, extraText)
 
     local isManager = ObisLootAddon:IsManager()
     local coloredName = ColoredNameOf(winner.player)
 
     if isManager and isCurrent then
         -- Editable winner dropdown
-        local names, nameOrder = ObisLootAddon:GetMemberListOfCurrentId()
         local playerDD = CreateWidget("Dropdown") --[[@as AceGUIDropdown]]
-        playerDD:SetRelativeWidth(0.22)
+        playerDD:SetRelativeWidth(0.27)
         playerDD:SetText(coloredName)
-        playerDD:SetList(names, nameOrder)
+        FillWithMembersOnHover(playerDD)
         playerDD:SetCallback("OnValueChanged", function(_, _, guid)
             local newPlayer = ObisLootAddon:GetPlayer(guid)
             if not newPlayer then return end
@@ -511,21 +557,22 @@ local function CreateResolvedRow(itemLink, winner, itemData, isCurrent, copyLabe
             winner.traded = nil
             ObisLootAddon:SaveId()
             ObisLootAddon:BroadcastWinners(itemLink)
-            ObisLootAddon:UpdateBossPanel()
+            ObisLootAddon:UpdateBossPanel(true)
         end)
 
-        -- Limit the pullout to the panel height. AceGUI resets this on release.
----@diagnostic disable-next-line: invisible, undefined-field
-        playerDD.pullout:SetMaxHeight(math.min(#nameOrder * 24 + 34, PanelFrame.frame:GetHeight()))
         group:AddChild(playerDD)
 
         -- Roll art dropdown
         local rollArtDD = CreateWidget("Dropdown") --[[@as AceGUIDropdown]]
-        rollArtDD:SetRelativeWidth(0.12)
+        rollArtDD:SetRelativeWidth(0.19)
         rollArtDD:SetList(ROLL_ART_LABELS)
         for i, art in ipairs(ROLL_ART_LIST) do
             if art == winner.rollArt then
                 rollArtDD:SetValue(i)
+                -- Also show the winning roll; manually assigned winners have none
+                if (winner.roll or 0) > 0 then
+                    rollArtDD:SetText(ROLL_ART_LABELS[i] .. " " .. winner.roll)
+                end
                 break
             end
         end
@@ -538,26 +585,14 @@ local function CreateResolvedRow(itemLink, winner, itemData, isCurrent, copyLabe
     else
         -- Read-only winner + badge
         local winnerLabel = CreateWidget("Label") --[[@as AceGUILabel]]
-        winnerLabel:SetRelativeWidth(0.22)
+        winnerLabel:SetRelativeWidth(0.27)
         winnerLabel:SetText(coloredName)
         group:AddChild(winnerLabel)
 
         local badgeLabel = CreateWidget("Label") --[[@as AceGUILabel]]
-        badgeLabel:SetRelativeWidth(0.12)
+        badgeLabel:SetRelativeWidth(0.19)
         badgeLabel:SetText(UI.FormatRollBadge(winner.roll, winner.rollArt))
         group:AddChild(badgeLabel)
-    end
-
-    -- Print rolls button (manager)
-    if isManager then
-        local printBtn = CreateWidget("Button") --[[@as AceGUIButton]]
-        printBtn:SetRelativeWidth(0.12)
-        UI.CompactButton(printBtn)
-        printBtn:SetText("Rolls")
-        printBtn:SetCallback("OnClick", function()
-            ObisLootAddon:PrintListInChat(itemLink)
-        end)
-        group:AddChild(printBtn)
     end
 
     -- Trade status / button
@@ -565,19 +600,15 @@ local function CreateResolvedRow(itemLink, winner, itemData, isCurrent, copyLabe
         local traded = ObisLootAddon:IsTraded(itemLink, winner.player.guid, winner)
         if traded then
             local tradedLabel = CreateWidget("Label") --[[@as AceGUILabel]]
-            tradedLabel:SetRelativeWidth(0.14)
-            tradedLabel:SetText("|cff2ecc71OK|r")
+            tradedLabel:SetRelativeWidth(0.17)
+            tradedLabel:SetJustifyH("CENTER")
+            tradedLabel:SetText(UI.Colorize("Übergeben", UI.Colors.Traded))
             group:AddChild(tradedLabel)
         else
             local tradeBtn = CreateWidget("Button") --[[@as AceGUIButton]]
             tradeBtn:SetRelativeWidth(0.17)
             UI.CompactButton(tradeBtn)
-            local inRange = ObisLootAddon:IsInTradeRange(winner.player.name)
-            if inRange then
-                tradeBtn:SetText("|cff2ecc71o|r" .. " Handeln")
-            else
-                tradeBtn:SetText("|cffe74c3co|r" .. " Handeln")
-            end
+            tradeBtn:SetText(TradeButtonText(ObisLootAddon:IsInTradeRange(winner.player.name)))
             tradeBtn:SetCallback("OnClick", function()
                 ObisLootAddon:StartTrade(winner.player.name, itemLink)
             end)
@@ -592,16 +623,12 @@ local function CreateResolvedRow(itemLink, winner, itemData, isCurrent, copyLabe
         end
     elseif not isManager then
         local traded = ObisLootAddon:IsTraded(itemLink, winner.player.guid, winner)
-        if traded then
+        if traded or isCurrent then
             local tradedLabel = CreateWidget("Label") --[[@as AceGUILabel]]
-            tradedLabel:SetRelativeWidth(0.14)
-            tradedLabel:SetText(UI.Colorize("Traded", UI.Colors.Traded))
+            tradedLabel:SetRelativeWidth(0.17)
+            tradedLabel:SetText(traded and UI.Colorize("Übergeben", UI.Colors.Traded)
+                or UI.Colorize("Offen", UI.Colors.TextDim))
             group:AddChild(tradedLabel)
-        elseif isCurrent then
-            local badgeLabel2 = CreateWidget("Label") --[[@as AceGUILabel]]
-            badgeLabel2:SetRelativeWidth(0.14)
-            badgeLabel2:SetText(UI.FormatRollBadge(winner.roll, winner.rollArt))
-            group:AddChild(badgeLabel2)
         end
     end
 
@@ -613,6 +640,15 @@ local function CreateResolvedRow(itemLink, winner, itemData, isCurrent, copyLabe
     local function fillRollDetail()
         detailGroup:ReleaseChildren()
         if not itemData.rolls or #itemData.rolls == 0 then return end
+
+        if isManager and isCurrent then
+            local postBtn = CreateWidget("Button") --[[@as AceGUIButton]]
+            postBtn:SetWidth(170)
+            postBtn:SetText("Würfe im Chat posten")
+            UI.CompactButton(postBtn)
+            postBtn:SetCallback("OnClick", function() ObisLootAddon:PrintListInChat(itemLink) end)
+            detailGroup:AddChild(postBtn)
+        end
 
         local sortedRolls = {}
         for _, r in ipairs(itemData.rolls) do table.insert(sortedRolls, r) end
@@ -643,7 +679,7 @@ local function CreateResolvedRow(itemLink, winner, itemData, isCurrent, copyLabe
                     local name = ColoredNameOf(roll.player)
                     local mainTag = roll.player.isMain
                         and UI.Colorize(" Main", UI.Colors.TextDim)
-                        or UI.Colorize(" Alt", UI.Colors.TextDim)
+                        or UI.Colorize(" Twink", UI.Colors.TextDim)
                     rollLabel:SetText("    " .. name .. mainTag ..
                         "  " .. UI.FormatRollBadge(roll.roll, roll.rollArt))
                     detailGroup:AddChild(rollLabel)
@@ -665,7 +701,7 @@ local function CreateResolvedRow(itemLink, winner, itemData, isCurrent, copyLabe
         else
             detailGroup:ReleaseChildren()
         end
-        if currentScroll then currentScroll:DoLayout() end
+        UI.LayoutRow(group)
     end)
     group:AddChild(expandBtn)
     group:AddChild(detailGroup)
@@ -687,23 +723,21 @@ local function CreateUnresolvedRow(itemLink, itemData, isCurrent)
     group:SetLayout("Flow")
 
     local countText = itemData.count and itemData.count > 1 and (" x" .. itemData.count) or ""
-    local itemLabel = CreateItemLabel(group, itemLink, countText)
-    itemLabel:SetRelativeWidth(0.50)
-    group:AddChild(itemLabel)
+    local isEditable = ObisLootAddon:IsManager() and isCurrent
+    AddItemLabel(group, itemLink, isEditable and 0.37 or 0.50, countText)
 
-    if ObisLootAddon:IsManager() and isCurrent then
+    if isEditable then
         -- Manual assignment controls
-        local names, nameOrder = ObisLootAddon:GetMemberListOfCurrentId()
-
         local manualRollArt = CreateWidget("Dropdown") --[[@as AceGUIDropdown]]
-        manualRollArt:SetRelativeWidth(0.12)
+        manualRollArt:SetRelativeWidth(0.16)
         manualRollArt:SetList({ "MS", "OS", "TMog" })
         manualRollArt:SetValue(1)
         group:AddChild(manualRollArt)
 
         local manualPlayer = CreateWidget("Dropdown") --[[@as AceGUIDropdown]]
-        manualPlayer:SetRelativeWidth(0.20)
-        manualPlayer:SetList(names, nameOrder)
+        manualPlayer:SetRelativeWidth(0.26)
+        manualPlayer:SetText(UI.Colorize("Zuweisen", UI.Colors.TextDim))
+        FillWithMembersOnHover(manualPlayer)
         manualPlayer:SetCallback("OnValueChanged", function(_, _, guid)
             local player = ObisLootAddon:GetPlayer(guid)
             if not player then return end
@@ -724,7 +758,7 @@ local function CreateUnresolvedRow(itemLink, itemData, isCurrent)
             })
             ObisLootAddon:SaveId()
             ObisLootAddon:BroadcastWinners(itemLink)
-            ObisLootAddon:UpdateBossPanel()
+            ObisLootAddon:UpdateBossPanel(true)
         end)
         group:AddChild(manualPlayer)
 
@@ -732,13 +766,13 @@ local function CreateUnresolvedRow(itemLink, itemData, isCurrent)
         local isRolling = ObisLootAddon.currentItem == itemLink
         if isRolling then
             local label = CreateWidget("Label") --[[@as AceGUILabel]]
-            label:SetText(UI.Colorize("* Rolling...", UI.Colors.Rolling))
-            label:SetRelativeWidth(0.18)
+            label:SetText(UI.Colorize("Würfeln läuft", UI.Colors.Rolling))
+            label:SetRelativeWidth(0.20)
             group:AddChild(label)
         else
             local rollBtn = CreateWidget("Button") --[[@as AceGUIButton]]
             rollBtn:SetText("Roll starten")
-            rollBtn:SetRelativeWidth(0.18)
+            rollBtn:SetRelativeWidth(0.20)
             UI.CompactButton(rollBtn)
             rollBtn:SetCallback("OnClick", function()
                 ObisLootAddon.currentItem = itemLink
@@ -747,7 +781,7 @@ local function CreateUnresolvedRow(itemLink, itemData, isCurrent)
                 data.drawCandidates = nil
                 data.rerollCandidates = nil
                 SendChatMessage("Gewürfelt wird für: " .. itemLink, "RAID")
-                ObisLootAddon:UpdateBossPanel()
+                ObisLootAddon:UpdateBossPanel(true)
                 ObisLootAddon:RegisterEvent("CHAT_MSG_SYSTEM")
             end)
             group:AddChild(rollBtn)
@@ -755,7 +789,7 @@ local function CreateUnresolvedRow(itemLink, itemData, isCurrent)
     else
         local label = CreateWidget("Label") --[[@as AceGUILabel]]
         if ObisLootAddon.currentItem == itemLink then
-            label:SetText(UI.Colorize("* Rolling...", UI.Colors.Rolling))
+            label:SetText(UI.Colorize("Würfeln läuft", UI.Colors.Rolling))
         else
             label:SetText(UI.Colorize("Warte auf Roll...", UI.Colors.TextDim))
         end
@@ -844,9 +878,31 @@ end
 -- Boss section (collapsible in history mode)
 -- ============================================================================
 
-local function AddBossSection(scroll, bossName, items, itemOrder, isCurrent, collapsible)
+---Whether an item still has to be rolled
+local function IsPending(itemLink)
+    return ObisLootAddon.lootPool[itemLink] ~= nil or ObisLootAddon.currentItem == itemLink
+end
+
+---Number of won items that the loot master still has to hand out
+local function CountUntraded(items)
+    local count = 0
+    local myGuid = UnitGUID("player")
+    local function countItem(itemLink, data)
+        for _, winner in ipairs(data.gewinner or {}) do
+            local guid = winner.player.guid
+            if guid ~= myGuid and not ObisLootAddon:IsTraded(itemLink, guid, winner) then
+                count = count + 1
+            end
+        end
+    end
+    -- Broken items are reported by BuildRowSafely and must not break the header
+    for itemLink, data in pairs(items) do pcall(countItem, itemLink, data) end
+    return count
+end
+
+local function AddBossSection(scroll, bossName, items, itemOrder, isCurrent, defaultExpanded)
     -- Boss heading
-    local headerGroup = AceGUI:Create("SimpleGroup") --[[@as AceGUISimpleGroup]]
+    local headerGroup = CreateWidget("SimpleGroup") --[[@as AceGUISimpleGroup]]
     headerGroup:SetFullWidth(true)
     headerGroup:SetLayout("Flow")
 
@@ -859,16 +915,23 @@ local function AddBossSection(scroll, bossName, items, itemOrder, isCurrent, col
     end
 
     local bossKey = bossName or "__no_boss__"
-    local isExpanded = not collapsible or expandedBosses[bossKey] ~= false
+    local isExpanded = expandedBosses[bossKey]
+    if isExpanded == nil then isExpanded = defaultExpanded end
 
-    local arrow = collapsible and (isExpanded and "v " or "> ") or ""
+    local arrow = isExpanded and "v " or "> "
+    local countText = itemCount .. " Items · " .. resolvedCount .. " vergeben"
+    if isCurrent and ObisLootAddon:IsManager() then
+        local untraded = CountUntraded(items)
+        if untraded > 0 then countText = countText .. " · " .. untraded .. " zu übergeben" end
+    end
     bossLabel:SetFullWidth(true)
-    bossLabel:SetText(UI.Colorize(arrow .. (bossName or "Unknown"), { r = 1, g = 1, b = 1 }) ..
-        "  " .. UI.Colorize(itemCount .. " items · " .. resolvedCount .. " resolved", UI.Colors.TextDim))
+    bossLabel:SetText(UI.Colorize(arrow .. (bossName or "Ohne Boss"), { r = 1, g = 1, b = 1 }) ..
+        "  " .. UI.Colorize(countText, UI.Colors.TextDim))
     bossLabel:SetFontObject(GameFontNormal)
+    bossLabel:SetJustifyH("LEFT")
 
     -- Items container (avoids full panel rebuild on boss toggle)
-    local itemsGroup = AceGUI:Create("SimpleGroup") --[[@as AceGUISimpleGroup]]
+    local itemsGroup = CreateWidget("SimpleGroup") --[[@as AceGUISimpleGroup]]
     itemsGroup:SetFullWidth(true)
     itemsGroup:SetLayout("List")
 
@@ -900,19 +963,13 @@ local function AddBossSection(scroll, bossName, items, itemOrder, isCurrent, col
         end
     end
 
-    if collapsible then
-        bossLabel:SetCallback("OnClick", function()
-            if expandedBosses[bossKey] == nil then
-                expandedBosses[bossKey] = false
-            else
-                expandedBosses[bossKey] = not expandedBosses[bossKey]
-            end
-            -- Full rebuild: keeps sibling boss sections from being mis-sized
-            -- by an empty itemsGroup container after List layout. Scroll
-            -- position is preserved by UpdateBossPanel.
-            ObisLootAddon:UpdateBossPanel()
-        end)
-    end
+    bossLabel:SetCallback("OnClick", function()
+        expandedBosses[bossKey] = not isExpanded
+        -- Full rebuild: keeps sibling boss sections from being mis-sized
+        -- by an empty itemsGroup container after List layout. Scroll
+        -- position is preserved by UpdateBossPanel.
+        ObisLootAddon:UpdateBossPanel(true)
+    end)
 
     headerGroup:AddChild(bossLabel)
     scroll:AddChild(headerGroup)
@@ -934,7 +991,7 @@ local function GroupItemsByBoss(id)
 
     local function processItem(itemLink, data)
         if type(itemLink) ~= "string" then return end
-        local boss = data.bossName or "Unknown"
+        local boss = data.bossName or "Ohne Boss"
         if not bosses[boss] then
             bosses[boss] = {}
             table.insert(bossOrder, boss)
@@ -956,6 +1013,38 @@ local function GroupItemsByBoss(id)
     return bosses, bossOrder, itemOrder
 end
 
+---Add all bosses of a raid: open loot first, then the newest boss first.
+---@param scroll AceGUIScrollFrame
+---@param id id
+---@param isCurrent boolean
+---@param collapseDone boolean collapse bosses without anything left to do
+local function AddBossSections(scroll, id, isCurrent, collapseDone)
+    local bosses, bossOrder, itemOrder = GroupItemsByBoss(id)
+
+    local function hasPending(bossName)
+        if not isCurrent then return false end
+        for itemLink in pairs(bosses[bossName]) do
+            if IsPending(itemLink) then return true end
+        end
+        return false
+    end
+
+    for _, bossName in ipairs(Core.OrderBosses(bossOrder, hasPending)) do
+        local bossItems = bosses[bossName]
+        local bossItemOrder = {}
+        for _, link in ipairs(itemOrder or {}) do
+            if bossItems[link] then
+                -- The item being rolled goes to the top
+                local position = isCurrent and link == ObisLootAddon.currentItem and 1 or #bossItemOrder + 1
+                table.insert(bossItemOrder, position, link)
+            end
+        end
+        local expanded = not collapseDone or hasPending(bossName)
+            or (ObisLootAddon:IsManager() and CountUntraded(bossItems) > 0)
+        AddBossSection(scroll, bossName, bossItems, bossItemOrder, isCurrent, expanded)
+    end
+end
+
 -- ============================================================================
 -- Active mode: current boss loot
 -- ============================================================================
@@ -965,26 +1054,12 @@ local function BuildActiveContent(scroll)
     if not id or not next(id.items) then
         local label = AceGUI:Create("Label") --[[@as AceGUILabel]]
         label:SetFullWidth(true)
-        label:SetText(UI.Colorize("No active loot.", UI.Colors.TextDim))
+        label:SetText(UI.Colorize("Kein aktiver Loot.", UI.Colors.TextDim))
         scroll:AddChild(label)
         return
     end
 
-    local bosses, bossOrder, itemOrder = GroupItemsByBoss(id)
-
-    for _, bossName in ipairs(bossOrder) do
-        local bossItems = bosses[bossName]
-        -- For active mode, keep boss-level item ordering from dropOrder
-        local bossItemOrder = {}
-        if itemOrder then
-            for _, link in ipairs(itemOrder) do
-                if bossItems[link] then
-                    table.insert(bossItemOrder, link)
-                end
-            end
-        end
-        AddBossSection(scroll, bossName, bossItems, bossItemOrder, true, true)
-    end
+    AddBossSections(scroll, id, true, true)
 end
 
 -- ============================================================================
@@ -1002,17 +1077,7 @@ local function BuildHistoryContent(scroll, raidId)
             raidHeading:SetFullWidth(true)
             scroll:AddChild(raidHeading)
 
-            local bosses, bossOrder, itemOrder = GroupItemsByBoss(ObisLootAddon.currentId)
-            for _, bossName in ipairs(bossOrder) do
-                local bossItems = bosses[bossName]
-                local bossItemOrder = {}
-                if itemOrder then
-                    for _, link in ipairs(itemOrder) do
-                        if bossItems[link] then table.insert(bossItemOrder, link) end
-                    end
-                end
-                AddBossSection(scroll, bossName, bossItems, bossItemOrder, true, true)
-            end
+            AddBossSections(scroll, ObisLootAddon.currentId, true, false)
         end
 
         -- Past raids
@@ -1024,17 +1089,7 @@ local function BuildHistoryContent(scroll, raidId)
                 raidHeading:SetFullWidth(true)
                 scroll:AddChild(raidHeading)
 
-                local bosses, bossOrder, itemOrder = GroupItemsByBoss(histId)
-                for _, bossName in ipairs(bossOrder) do
-                    local bossItems = bosses[bossName]
-                    local bossItemOrder = {}
-                    if itemOrder then
-                        for _, link in ipairs(itemOrder) do
-                            if bossItems[link] then table.insert(bossItemOrder, link) end
-                        end
-                    end
-                    AddBossSection(scroll, bossName, bossItems, bossItemOrder, false, true)
-                end
+                AddBossSections(scroll, histId, false, false)
             end
         end
         return
@@ -1047,22 +1102,12 @@ local function BuildHistoryContent(scroll, raidId)
     if not next(id.items) then
         local label = AceGUI:Create("Label") --[[@as AceGUILabel]]
         label:SetFullWidth(true)
-        label:SetText(UI.Colorize("No items for this raid.", UI.Colors.TextDim))
+        label:SetText(UI.Colorize("Keine Items in diesem Raid.", UI.Colors.TextDim))
         scroll:AddChild(label)
         return
     end
 
-    local bosses, bossOrder, itemOrder = GroupItemsByBoss(id)
-    for _, bossName in ipairs(bossOrder) do
-        local bossItems = bosses[bossName]
-        local bossItemOrder = {}
-        if itemOrder then
-            for _, link in ipairs(itemOrder) do
-                if bossItems[link] then table.insert(bossItemOrder, link) end
-            end
-        end
-        AddBossSection(scroll, bossName, bossItems, bossItemOrder, isCurrent, true)
-    end
+    AddBossSections(scroll, id, isCurrent, false)
 end
 
 -- ============================================================================
@@ -1070,15 +1115,19 @@ end
 -- ============================================================================
 
 local REBUILD_DELAY = 0.1  -- seconds
-local rebuildPending = false
+local pendingRebuild = nil  -- token of the scheduled rebuild
+local pendingImmediate = false
 
 ---Request a rebuild of the panel. Many updates arrive at once (rolls,
 ---pre-selections, sync messages), so they are combined into one rebuild.
-function ObisLootAddon:UpdateBossPanel()
-    if rebuildPending then return end
-    rebuildPending = true
-    C_Timer.After(REBUILD_DELAY, function()
-        rebuildPending = false
+---@param immediate boolean? rebuild on the next frame; use it for the player's own clicks
+function ObisLootAddon:UpdateBossPanel(immediate)
+    if pendingRebuild and (pendingImmediate or not immediate) then return end
+    local token = {}
+    pendingRebuild, pendingImmediate = token, immediate or false
+    C_Timer.After(immediate and 0 or REBUILD_DELAY, function()
+        if pendingRebuild ~= token then return end  -- replaced by an immediate one
+        pendingRebuild = nil
         ObisLootAddon:RebuildBossPanel()
     end)
 end
@@ -1092,7 +1141,7 @@ function ObisLootAddon:RebuildBossPanel()
         userDismissedPanel = false
     end
     if not PanelFrame then
-        if hasActiveLoot and not userDismissedPanel then
+        if hasActiveLoot and not userDismissedPanel and not inFight then
             self:ToggleBossPanel()
         end
         return
@@ -1101,11 +1150,16 @@ function ObisLootAddon:RebuildBossPanel()
     -- Reset range ticker state
     StopRangeTicker()
     tradeButtons = {}
+    preSelectionRows = {}
 
     -- Save scroll position before rebuild
     if currentScroll and currentScroll.localstatus then
         savedScrollValue = currentScroll.localstatus.scrollvalue or 0
     end
+
+    -- A new roll is shown at the top
+    if self.currentItem and self.currentItem ~= lastRollingItem then savedScrollValue = 0 end
+    lastRollingItem = self.currentItem
 
     contentWrapper:ReleaseChildren()
 
@@ -1153,15 +1207,15 @@ function ObisLootAddon:RebuildBossPanel()
             selectedRaidId = raidId
             savedScrollValue = 0
             currentScroll = nil
-            ObisLootAddon:UpdateBossPanel()
+            ObisLootAddon:UpdateBossPanel(true)
         end)
 
         scroll:AddChild(historyDropdown)
         BuildHistoryContent(scroll, selectedRaidId)
     end
 
-    scroll:ResumeLayout()
-    scroll:DoLayout()
+    UI.SetLayoutPaused(scroll, false)
+    UI.LayoutRows(scroll)
 
     -- Restore scroll position now, and again after the layout has settled
     if savedScrollValue > 0 then
@@ -1181,11 +1235,19 @@ function ObisLootAddon:RebuildBossPanel()
     end
 end
 
+---Show changed pre-selections of one item. Only touches its row if it is visible,
+---because a full rebuild for every choice of every raid member is slow.
+---@param itemLink string
+function ObisLootAddon:UpdatePreSelection(itemLink)
+    local update = preSelectionRows[itemLink]
+    if update then update() else self:UpdateBossPanel() end
+end
+
 ---Update an open panel without opening it.
 ---Called on each incoming CHAT_MSG_SYSTEM roll message.
-function ObisLootAddon:RefreshRollDisplay()
+function ObisLootAddon:RefreshRollDisplay(immediate)
     if PanelFrame then
-        self:UpdateBossPanel()
+        self:UpdateBossPanel(immediate)
     end
 end
 
@@ -1193,6 +1255,23 @@ end
 ---Called on new boss kill (`ENCOUNTER_END`).
 function ObisLootAddon:ResetPanelDismissed()
     userDismissedPanel = false
+end
+
+---Close the panel for the duration of a boss fight.
+function ObisLootAddon:HidePanelForFight()
+    inFight = true
+    if not PanelFrame then return end
+    local dismissed = userDismissedPanel
+    self:ToggleBossPanel()
+    userDismissedPanel = dismissed  -- closing it here is not the user's decision
+    reopenAfterFight = true
+end
+
+---Show the panel again if a boss fight closed it.
+function ObisLootAddon:RestorePanelAfterFight()
+    inFight = false
+    if reopenAfterFight and not PanelFrame then self:ToggleBossPanel() end
+    reopenAfterFight = false
 end
 
 ---Toggle the boss panel. Shows active mode if loot is pending, else history.
