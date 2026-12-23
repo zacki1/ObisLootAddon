@@ -74,43 +74,48 @@ function Core.GetCountWins(playerGuid, rollArt, items, isToken)
     return count
 end
 
----Determine winners from a pre-sorted roll list.
----Players with fewer prior wins in the same tier get priority.
+---Determine the winners of a roll.
+---Priority: roll tier, main before alt, fewest prior wins in that tier, roll value.
 ---When isToken is set, only counts wins from the same category (separate pools).
----Returns multiple winners on a draw (equal roll value).
----@param sortedRolls roll[]
+---Players who are exactly equal at the cutoff are returned as `tied`: they have
+---to reroll for the remaining `count - #winners` items.
+---@param rolls roll[]
 ---@param count integer Number of items to award
 ---@param items itemDict All items (for win-count lookup)
 ---@param isToken boolean? Token filter for win counting (nil=count all)
----@return roll[]
-function Core.ErmittleGewinner(sortedRolls, count, items, isToken)
-    local gewinner = {}
-    local i = 1
-    while i <= #sortedRolls do
-        local roll  = sortedRolls[i]
-        local roll2 = sortedRolls[i + 1]
-
-        if not roll2 or roll.rollArt ~= roll2.rollArt or roll.player.isMain ~= roll2.player.isMain then
-            table.insert(gewinner, roll)
-        elseif roll.rollArt == roll2.rollArt then
-            local wins1 = Core.GetCountWins(roll.player.guid,  roll.rollArt, items, isToken)
-            local wins2 = Core.GetCountWins(roll2.player.guid, roll2.rollArt, items, isToken)
-            if wins1 < wins2 then
-                table.insert(gewinner, roll)
-            elseif wins1 == wins2 then
-                if roll.roll == roll2.roll then
-                    table.insert(gewinner, roll)
-                    table.insert(gewinner, roll2)
-                    i = i + 1
-                elseif roll.roll > roll2.roll then
-                    table.insert(gewinner, roll)
-                end
-            end
-        end
-        i = i + 1
-        if #gewinner >= count then break end
+---@return roll[] winners Certain winners, best first
+---@return roll[] tied Players tied for the remaining items (empty if no draw)
+function Core.ErmittleGewinner(rolls, count, items, isToken)
+    local ranked = {}
+    for i, roll in ipairs(rolls) do
+        ranked[i] = {
+            roll = roll,
+            tier = Core.ROLL_TIERS[roll.rollArt],
+            main = roll.player.isMain and 1 or 0,
+            wins = Core.GetCountWins(roll.player.guid, roll.rollArt, items, isToken),
+        }
     end
-    return gewinner
+
+    ---Negative if a ranks before b, 0 if they are exactly equal
+    local function compare(a, b)
+        if a.tier ~= b.tier then return b.tier - a.tier end
+        if a.main ~= b.main then return b.main - a.main end
+        if a.wins ~= b.wins then return a.wins - b.wins end
+        return b.roll.roll - a.roll.roll
+    end
+    table.sort(ranked, function(a, b) return compare(a, b) < 0 end)
+
+    local winners, tied = {}, {}
+    local cutoff, following = ranked[count], ranked[count + 1]
+    local isDraw = cutoff and following and compare(cutoff, following) == 0
+    for i, entry in ipairs(ranked) do
+        if isDraw and compare(entry, cutoff) == 0 then
+            table.insert(tied, entry.roll)
+        elseif i <= count then
+            table.insert(winners, entry.roll)
+        end
+    end
+    return winners, tied
 end
 
 ---Check if a player has already rolled for the current item

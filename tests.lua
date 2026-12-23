@@ -294,15 +294,16 @@ test("single clear winner", function()
     assertEqual(winners[1].player.name, "A", "winner name")
 end)
 
-test("draw returns both players", function()
+test("draw returns both players as tied", function()
     local items = { ["item1"] = { isToken = false, gewinner = {} } }
     local rolls = {
         makeRoll(makePlayer("A", "guid-A", true), 75, "mainspec"),
         makeRoll(makePlayer("B", "guid-B", true), 75, "mainspec"),
     }
     table.sort(rolls, Core.SortRolls)
-    local winners = Core.ErmittleGewinner(rolls, 1, items)
-    assertEqual(#winners, 2, "draw should return both")
+    local winners, tied = Core.ErmittleGewinner(rolls, 1, items)
+    assertEqual(#winners, 0, "no certain winner")
+    assertEqual(#tied, 2, "draw should return both")
 end)
 
 test("player with fewer prior wins gets priority", function()
@@ -402,15 +403,65 @@ test("single roller wins automatically", function()
     assertEqual(winners[1].player.name, "A")
 end)
 
-test("three-way tie returns first two (adjacent pair logic)", function()
+test("three-way tie returns all three", function()
     local items = { ["item1"] = { gewinner = {} } }
     local rolls = {
         makeRoll(makePlayer("A", "guid-A", true), 75, "mainspec"),
         makeRoll(makePlayer("B", "guid-B", true), 75, "mainspec"),
         makeRoll(makePlayer("C", "guid-C", true), 75, "mainspec"),
     }
-    local winners = Core.ErmittleGewinner(rolls, 1, items)
-    assertEqual(#winners, 2, "A and B returned as draw")
+    local winners, tied = Core.ErmittleGewinner(rolls, 1, items)
+    assertEqual(#winners, 0, "no certain winner")
+    assertEqual(#tied, 3, "A, B and C returned as draw")
+end)
+
+test("fewest wins beats all higher rolls, not only the neighbour", function()
+    local a, b, c = makePlayer("A", "guid-A"), makePlayer("B", "guid-B"), makePlayer("C", "guid-C")
+    local items = { ["old"] = { gewinner = { makeRoll(a, 1, "mainspec"), makeRoll(b, 1, "mainspec") } } }
+    local rolls = { makeRoll(a, 95, "mainspec"), makeRoll(b, 90, "mainspec"), makeRoll(c, 80, "mainspec") }
+    local winners, tied = Core.ErmittleGewinner(rolls, 1, items)
+    assertEqual(#winners, 1)
+    assertEqual(winners[1].player.name, "C")
+    assertEqual(#tied, 0)
+end)
+
+test("two items for two rollers go to both despite prior wins", function()
+    local a, b = makePlayer("A", "guid-A"), makePlayer("B", "guid-B")
+    local items = { ["old"] = { gewinner = { makeRoll(a, 1, "mainspec") } } }
+    local winners, tied = Core.ErmittleGewinner({ makeRoll(a, 95, "mainspec"), makeRoll(b, 90, "mainspec") }, 2, items)
+    assertEqual(#winners, 2)
+    assertEqual(winners[1].player.name, "B", "fewer wins first")
+    assertEqual(winners[2].player.name, "A")
+    assertEqual(#tied, 0)
+end)
+
+test("tie at the cutoff keeps the certain winner", function()
+    local rolls = {
+        makeRoll(makePlayer("A", "guid-A"), 95, "mainspec"),
+        makeRoll(makePlayer("B", "guid-B"), 80, "mainspec"),
+        makeRoll(makePlayer("C", "guid-C"), 80, "mainspec"),
+    }
+    local winners, tied = Core.ErmittleGewinner(rolls, 2, {})
+    assertEqual(#winners, 1)
+    assertEqual(winners[1].player.name, "A")
+    assertEqual(#tied, 2)
+end)
+
+test("tie above the cutoff is not a draw", function()
+    local rolls = {
+        makeRoll(makePlayer("A", "guid-A"), 95, "mainspec"),
+        makeRoll(makePlayer("B", "guid-B"), 95, "mainspec"),
+        makeRoll(makePlayer("C", "guid-C"), 80, "mainspec"),
+    }
+    local winners, tied = Core.ErmittleGewinner(rolls, 2, {})
+    assertEqual(#winners, 2)
+    assertEqual(#tied, 0)
+end)
+
+test("fewer rollers than items: everyone wins", function()
+    local winners, tied = Core.ErmittleGewinner({ makeRoll(makePlayer("A", "guid-A"), 5, "transmog") }, 3, {})
+    assertEqual(#winners, 1)
+    assertEqual(#tied, 0)
 end)
 
 test("token wins give priority for normal items with isToken=false", function()
