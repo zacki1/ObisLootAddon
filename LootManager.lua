@@ -26,14 +26,19 @@ function ObisLootAddon:HandleLootRoll(rollID)
     -- Auto-action for epic+ items
     if ObisLootCharDB.isLootMaster then
         -- Loot master: auto-roll lowest priority to collect all items
-        -- Prefer transmog > disenchant > greed
-        local _, _, _, _, _, _, canGreed, canDisenchant, _, _, _, _, canTransmog = GetLootRollItemInfo(rollID)
+        -- Prefer transmog > disenchant > greed > need (last-resort fallback)
+        local _, _, _, _, _, canNeed, canGreed, canDisenchant, _, _, _, _, canTransmog = GetLootRollItemInfo(rollID)
         if canTransmog then
             RollOnLoot(rollID, 4) -- Transmog
         elseif canDisenchant then
             RollOnLoot(rollID, LOOT_ROLL_TYPE_DISENCHANT)
         elseif canGreed then
             RollOnLoot(rollID, LOOT_ROLL_TYPE_GREED)
+        elseif canNeed then
+            RollOnLoot(rollID, LOOT_ROLL_TYPE_NEED)
+        else
+            self:Print("Loot Master: " .. (itemLink or "item") ..
+                " kann nicht automatisch aufgesammelt werden – bitte manuell würfeln.")
         end
     elseif ObisLootCharDB.autoPass then
         -- Everyone else: auto-pass (only when enabled via prompt)
