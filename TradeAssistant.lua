@@ -21,7 +21,8 @@ function ObisLootAddon:FindItemInBags(itemLink)
         local numSlots = C_Container.GetContainerNumSlots(bag)
         for slot = 1, numSlots do
             local info = C_Container.GetContainerItemInfo(bag, slot)
-            if info and info.hyperlink == itemLink then
+            -- Locked items are already on the cursor or in the trade window
+            if info and info.hyperlink == itemLink and not info.isLocked then
                 return bag, slot
             end
         end
@@ -47,11 +48,12 @@ function ObisLootAddon:GetUntradedItemsForWinner(winnerName)
         if itemData.gewinner then
             for _, winner in ipairs(itemData.gewinner) do
                 if winner.player.name == winnerName then
-                    if not self:IsTraded(groupKey, winner.player.guid) then
+                    if not self:IsTraded(groupKey, winner.player.guid, winner) then
                         table.insert(result, {
                             groupKey    = groupKey,
                             variantLink = winner.variantLink or groupKey,
                             winnerGuid  = winner.player.guid,
+                            winner      = winner,
                         })
                     end
                 end
@@ -95,19 +97,14 @@ function ObisLootAddon:StartTrade(winnerName, itemLink)
 
     self.pendingTrades = {
         winnerName = winnerName,
+        winnerGuid = UnitGUID(unit),
         items = items,
     }
 
     -- If trade window already open with same person, just place items
     if TradeFrame and TradeFrame:IsShown() then
-        local targetName = Ambiguate(GetUnitName("NPC", false) or "", "none")
-        if targetName == winnerName then
-            self:PlaceTradeItem()
-            return
-        else
-            self:Print("Trade-Fenster ist mit " .. targetName .. " offen, nicht " .. winnerName)
-            return
-        end
+        self:TRADE_SHOW()
+        return
     end
 
     InitiateTrade(unit)
@@ -117,13 +114,15 @@ end
 function ObisLootAddon:PlaceTradeItem()
     if not self.pendingTrades then return end
 
-    for i, entry in ipairs(self.pendingTrades.items) do
-        if i > 6 then break end
+    local tradeSlot = 0
+    for _, entry in ipairs(self.pendingTrades.items) do
         local bag, slot = self:FindItemInBags(entry.variantLink)
         if bag and slot then
             C_Container.PickupContainerItem(bag, slot)
-            ClickTradeButton(i)
-            self:Print("Slot " .. i .. ": " .. entry.variantLink)
+            tradeSlot = tradeSlot + 1
+            ClickTradeButton(tradeSlot)
+            entry.placed = true
+            self:Print("Slot " .. tradeSlot .. ": " .. entry.variantLink)
         else
             self:Print("Nicht gefunden: " .. entry.variantLink)
         end
@@ -133,12 +132,14 @@ end
 ---Mark an item as traded to a specific winner
 ---@param itemLink string  -- group key in currentId.items
 ---@param winnerGuid string
-function ObisLootAddon:MarkAsTraded(itemLink, winnerGuid)
+---@param winner roll? The exact winner entry, needed if a player won several copies
+function ObisLootAddon:MarkAsTraded(itemLink, winnerGuid, winner)
     local itemData = self.currentId.items[itemLink]
     if not itemData then return end
 
     if not itemData.traded then itemData.traded = {} end
     itemData.traded[winnerGuid] = date("%Y-%m-%d %H:%M")
+    if winner then winner.traded = itemData.traded[winnerGuid] end
     self:SaveId()
     self:BroadcastWinners(itemLink)
     self:Print("Handel abgeschlossen für " .. itemLink)
@@ -147,25 +148,41 @@ end
 ---Check if an item has been traded to a winner
 ---@param itemLink string
 ---@param winnerGuid string
+---@param winner roll? The exact winner entry, needed if a player won several copies
 ---@return boolean
-function ObisLootAddon:IsTraded(itemLink, winnerGuid)
+function ObisLootAddon:IsTraded(itemLink, winnerGuid, winner)
     local itemData = self.currentId.items[itemLink]
     if not itemData or not itemData.traded then return false end
+    if winner then
+        -- The per-player date is ambiguous once a copy has its own flag
+        for _, other in ipairs(itemData.gewinner) do
+            if other.player.guid == winnerGuid and other.traded then return winner.traded ~= nil end
+        end
+    end
     return itemData.traded[winnerGuid] ~= nil
 end
 
 -- Trade events
 function ObisLootAddon:TRADE_SHOW()
+    local pending = self.pendingTrades
+    if not pending then return end
+    if UnitGUID("NPC") ~= pending.winnerGuid then
+        self:Print("Trade-Fenster ist mit " .. (UnitName("NPC") or "?") .. " offen, nicht " .. pending.winnerName)
+        self.pendingTrades = nil
+        return
+    end
     self:PlaceTradeItem()
 end
 
 ---Track successful trade completion via system message.
----Marks ALL items in pendingTrades as traded.
+---Marks only items that were actually placed in the window.
 function ObisLootAddon:UI_INFO_MESSAGE(_, _, msg)
     ---@diagnostic disable-next-line: undefined-global
     if msg == ERR_TRADE_COMPLETE and self.pendingTrades then
         for _, entry in ipairs(self.pendingTrades.items) do
-            self:MarkAsTraded(entry.groupKey, entry.winnerGuid)
+            if entry.placed then
+                self:MarkAsTraded(entry.groupKey, entry.winnerGuid, entry.winner)
+            end
         end
     end
 end

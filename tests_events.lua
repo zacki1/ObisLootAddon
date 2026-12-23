@@ -249,6 +249,48 @@ test("winners for a variant of the same kill update the local entry", function()
     eq(A.currentId.items[link(1, 12)], nil)
 end)
 
+-- ===================== Trades =====================
+print("\n=== Trades ===")
+
+local function wonBy(itemLink, ...)
+    A.currentId.items[itemLink] = { count = select("#", ...), rolls = {}, gewinner = { ... } }
+end
+
+test("items are not placed into a trade with someone else", function()
+    wonBy(link(1), winner("Xara"))
+    world.bag = { { hyperlink = link(1) } }
+    A:StartTrade("Xara", link(1))
+    world.tradePartner = "Ymir"
+    A:TRADE_SHOW()
+    A:UI_INFO_MESSAGE(nil, 0, ERR_TRADE_COMPLETE)
+    eq(#world.tradeSlots, 0)
+    eq(A:IsTraded(link(1), world.guids.Xara), false)
+end)
+
+test("only items found in the bags are marked as traded", function()
+    wonBy(link(1), winner("Xara")); wonBy(link(2), winner("Xara"))
+    world.bag = { { hyperlink = link(2) } }
+    A:StartTrade("Xara", link(1))
+    world.tradePartner = "Xara"
+    A:TRADE_SHOW()
+    A:UI_INFO_MESSAGE(nil, 0, ERR_TRADE_COMPLETE)
+    eq(world.tradeSlots[1], link(2))
+    eq(A:IsTraded(link(1), world.guids.Xara), false)
+    eq(A:IsTraded(link(2), world.guids.Xara), true)
+end)
+
+test("two copies for one player are tracked separately", function()
+    local first, second = winner("Xara"), winner("Xara")
+    wonBy(link(1), first, second)
+    world.bag = { { hyperlink = link(1) } }
+    A:StartTrade("Xara", link(1))
+    world.tradePartner = "Xara"
+    A:TRADE_SHOW()
+    A:UI_INFO_MESSAGE(nil, 0, ERR_TRADE_COMPLETE)
+    eq(A:IsTraded(link(1), world.guids.Xara, first), true)
+    eq(A:IsTraded(link(1), world.guids.Xara, second), false)
+end)
+
 -- ===================== SUMMARY =====================
 print(string.format("\n=== Results: %d/%d passed, %d failed ===\n", passed, passed + failed, failed))
 if failed > 0 then os.exit(1) end

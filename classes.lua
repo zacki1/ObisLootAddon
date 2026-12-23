@@ -5,6 +5,7 @@
 ---@field player player
 ---@field roll integer
 ---@field rollArt string
+---@field traded string?        -- date this copy was handed over
 ---@field variantLink string?   -- assigned variant link (nil for single-variant items)
 
 ---@class tradeInfo
@@ -113,3 +114,5 @@
 ---@field groupKey string       -- key in currentId.items (for MarkAsTraded)
 ---@field variantLink string    -- specific item link (for FindItemInBags)
 ---@field winnerGuid string     -- winner's GUID (for MarkAsTraded)
+---@field winner roll           -- winner entry (for MarkAsTraded)
+---@field placed boolean?       -- true once the item is in the trade window

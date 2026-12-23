@@ -577,7 +577,7 @@ local function CreateResolvedRow(itemLink, winner, itemData, isCurrent, copyLabe
 
     -- Trade status / button
     if isManager and isCurrent then
-        local traded = ObisLootAddon:IsTraded(itemLink, winner.player.guid)
+        local traded = ObisLootAddon:IsTraded(itemLink, winner.player.guid, winner)
         if traded then
             local tradedLabel = AceGUI:Create("Label") --[[@as AceGUILabel]]
             tradedLabel:SetRelativeWidth(0.14)
@@ -605,7 +605,7 @@ local function CreateResolvedRow(itemLink, winner, itemData, isCurrent, copyLabe
             })
         end
     elseif not isManager then
-        local traded = ObisLootAddon:IsTraded(itemLink, winner.player.guid)
+        local traded = ObisLootAddon:IsTraded(itemLink, winner.player.guid, winner)
         if traded then
             local tradedLabel = AceGUI:Create("Label") --[[@as AceGUILabel]]
             tradedLabel:SetRelativeWidth(0.14)
