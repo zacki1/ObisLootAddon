@@ -345,6 +345,46 @@ test("member list is keyed by guid and sorted by name", function()
     eq(list[order[4]], "|cff3fc7ebZäcki|r")
 end)
 
+-- ===================== Loot pool lifetime =====================
+print("\n=== Loot pool lifetime ===")
+
+test("winners sync removes the item from the pool", function()
+    drop(link(1))
+    A:HandleWinnersSync({ raidId = "W", itemLink = link(1), count = 1, gewinner = { winner("Xara") }, closed = true })
+    eq(next(A.lootPool), nil)
+end)
+
+test("editing an earlier winner does not remove a pending copy", function()
+    drop(link(1))
+    A:HandleWinnersSync({ raidId = "W", itemLink = link(1), count = 2, gewinner = { winner("Xara") } })
+    eq(A.lootPool[link(1)] ~= nil, true)
+end)
+
+test("a roll without participants closes the item for viewers", function()
+    drop(link(1)); A:StartLootRoll(link(1)); A:StopCurrentRoll()
+    eq(sent[#sent].type, "WINNERS"); eq(sent[#sent].closed, true)
+end)
+
+test("pool survives re-entering the same raid but not a different one", function()
+    A:ZONE_CHANGED_NEW_AREA()
+    drop(link(1))
+    world.instanceType, world.instanceId = "none", 0
+    A:ZONE_CHANGED_NEW_AREA()
+    world.instanceType, world.instanceId = "raid", 1
+    A:ZONE_CHANGED_NEW_AREA()
+    eq(next(A.lootPool) ~= nil, true, "same raid")
+    world.instanceId = 2
+    A:ZONE_CHANGED_NEW_AREA()
+    eq(next(A.lootPool), nil, "different raid")
+end)
+
+test("leaving the raid group clears the pool", function()
+    drop(link(1))
+    world.inRaid = false
+    A:GROUP_ROSTER_UPDATE()
+    eq(next(A.lootPool), nil)
+end)
+
 -- ===================== SUMMARY =====================
 print(string.format("\n=== Results: %d/%d passed, %d failed ===\n", passed, passed + failed, failed))
 if failed > 0 then os.exit(1) end

@@ -11,7 +11,8 @@ end
 ---Broadcast a single item's winner data to the raid.
 ---Manager-only: called after winner determination, manual change, or trade.
 ---@param itemLink string
-function ObisLootAddon:BroadcastWinners(itemLink)
+---@param closed boolean? True when the roll has ended and nobody has to choose anymore
+function ObisLootAddon:BroadcastWinners(itemLink, closed)
     if not IsInRaid() then return end
     if not self:IsManager() then return end
     if not self.currentId.raidId then return end
@@ -31,6 +32,7 @@ function ObisLootAddon:BroadcastWinners(itemLink)
         isToken = itemData.isToken,
         variants = itemData.variants,
         rolls = itemData.rolls,
+        closed = closed,
     }
     self:SendSyncMessage(payload)
 end
@@ -222,6 +224,11 @@ function ObisLootAddon:HandleWinnersSync(payload)
             itemData.rolls = payload.rolls
         end
     end
+    -- Roll is over: stop asking for a pre-selection
+    if payload.closed or #payload.gewinner >= (payload.count or 1) then
+        self.lootPool[localKey] = nil
+        self.lootPool[payload.itemLink] = nil
+    end
     self:SaveId()
     self:UpdateRollDisplay()
 end
@@ -241,6 +248,9 @@ function ObisLootAddon:HandleFullSync(payload)
             self.currentId.items[itemLink].traded = itemData.traded
         else
             self.currentId.items[itemLink] = itemData
+            if #itemData.gewinner >= (itemData.count or 1) then
+                self.lootPool[itemLink] = nil
+            end
         end
     end
     if payload.dropOrder then

@@ -56,6 +56,7 @@
 ---@field difficulty integer?
 ---@field isToken boolean?
 ---@field variants itemVariant[]?    -- variant data for grouped items
+---@field closed boolean?            -- roll has ended, remove the item from the loot pool
 ---@field rolls roll[]?              -- full roll list for expand/collapse display
 
 ---@class syncFullPayload

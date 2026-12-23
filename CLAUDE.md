@@ -56,7 +56,7 @@ When `tokenHandling` is enabled, prior win counts are tracked separately for tok
 
 **Persisted** (`ObisLootAddonDB`): `Ids` (raid sessions + item history), `MainRoster` (main/alt flags), `History` (weekly sessions), `isLootMaster`, `tokenHandling`.
 
-**Ephemeral**: `lootPool` (current pre-selection state), `rerollArchive` (last roll result for rerolls), `currentId.roster` (raid member cache). All cleared on zone change.
+**Ephemeral**: `lootPool` (current pre-selection state), `rerollArchive` (last roll result for rerolls), `currentId.roster` (raid member cache). Pending loot is cleared when a different raid is entered or the raid group is left.
 
 ### Sync Protocol (AceComm)
 

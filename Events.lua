@@ -131,12 +131,13 @@ function ObisLootAddon:ErgebnisseAusgeben()
             return "draw"
         end
         SendChatMessage("Keine Würfe für " .. self.currentItem, "RAID")
+        self:BroadcastWinners(self.currentItem, true)
         return "error"
     end
 
     itemData.drawCandidates = nil
     itemData.rerollCandidates = nil
-    self:BroadcastWinners(self.currentItem)
+    self:BroadcastWinners(self.currentItem, true)
     local uebrig = itemData.count - #itemData.gewinner
     if uebrig > 0 then
         self:Print(uebrig .. "x ohne Gewinner übrig: " .. self.currentItem)
@@ -373,9 +374,23 @@ local function ShowLootMasterPrompt()
     StaticPopup_Show("OBISLOOT_LOOTMASTER_PROMPT")
 end
 
+---Drop all state of the running loot cycle (pending items, active roll, rerolls).
+local function ClearLootState()
+    if not next(ObisLootAddon.lootPool) and not ObisLootAddon.currentItem then return end
+    table.wipe(ObisLootAddon.lootPool)
+    table.wipe(ObisLootAddon.rerollArchive)
+    ObisLootAddon.currentItem = nil
+    ObisLootAddon:UnregisterEvent("CHAT_MSG_SYSTEM")
+    ObisLootAddon:UpdateBossPanel()
+end
+
+---Instance ID of the last raid, to notice when a different raid is entered
+local lastRaidInstance = nil
+
 ---Update roster when group composition changes
 function ObisLootAddon:GROUP_ROSTER_UPDATE()
     if not IsInRaid() then
+        ClearLootState()
         -- Left raid: reset prompt state and disable loot master
         if wasManager then
             wasManager = false
@@ -412,6 +427,7 @@ end
 function ObisLootAddon:ZONE_CHANGED_NEW_AREA()
     self.lastBossName = nil
     if not IsInRaid() then
+        ClearLootState()
         -- Left raid: reset auto-pass
         if ObisLootCharDB.autoPass then
             ObisLootCharDB.autoPass = false
@@ -419,6 +435,13 @@ function ObisLootAddon:ZONE_CHANGED_NEW_AREA()
             self:Print("Auto-Pass |cffff0000deaktiviert|r (Raid verlassen)")
         end
         return
+    end
+    -- Entering a different raid ends the loot cycle. Leaving and re-entering the
+    -- same raid (e.g. after a wipe) must not drop pending items.
+    local _, instanceType, _, _, _, _, _, instanceId = GetInstanceInfo()
+    if instanceType == "raid" then
+        if lastRaidInstance and lastRaidInstance ~= instanceId then ClearLootState() end
+        lastRaidInstance = instanceId
     end
     CheckAndUpdateWeeklyId()
 
