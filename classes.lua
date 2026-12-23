@@ -18,6 +18,8 @@
 ---@field rolls roll[]
 ---@field gewinner roll[]
 ---@field traded {[string]: string}?
+---@field drawCandidates roll[]?     -- players tied after a draw, waiting for a reroll
+---@field rerollCandidates roll[]?   -- players allowed to roll in the running reroll
 ---@field isToken boolean
 ---@field bossName string?          -- encounter name from ENCOUNTER_END
 ---@field variants itemVariant[]?   -- variant links when grouped (nil for single items)

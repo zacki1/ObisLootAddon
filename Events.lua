@@ -2,7 +2,6 @@
 --- Bridges Core.lua (pure logic) with WoW API calls.
 
 local Core = ObisLootAddon.Core
-local IsReroll = false
 local IsRecording = false
 
 ---Resolve the current player's name for raid roster comparison
@@ -40,7 +39,6 @@ function ObisLootAddon:StopCurrentRoll()
     self:UnregisterEvent("CHAT_MSG_SYSTEM")
     local stoppedItem = self.currentItem
     self.currentItem = nil
-    IsReroll = false
     self:RemoveFromLootPool(stoppedItem)
 end
 
@@ -59,6 +57,31 @@ local function ParseRollMessage(text)
     }
 end
 
+---Reroll the current item. After a draw only the tied players may roll again;
+---otherwise everyone can.
+function ObisLootAddon:StartReroll()
+    local itemLink = self.currentItem
+    if not itemLink then
+        self:Print("Kein aktives Item für Reroll.")
+        return
+    end
+    SendChatMessage("Reroll für: " .. itemLink, "RAID")
+    local origItem = self.currentId.items[itemLink]
+    self.rerollArchive[itemLink] = origItem
+    self.currentId.items[itemLink] = {
+        count = origItem.count,
+        gewinner = origItem.gewinner,
+        rolls = {},
+        isToken = origItem.isToken,
+        bossName = origItem.bossName,
+        variants = origItem.variants,
+        traded = origItem.traded,
+        rerollCandidates = origItem.drawCandidates or origItem.rerollCandidates,
+    }
+    self:RegisterEvent("CHAT_MSG_SYSTEM")
+    self:UpdateBossPanel()
+end
+
 ---Announce winners in raid chat and store results.
 ---@return "resolved"|"draw"|"error"
 function ObisLootAddon:ErgebnisseAusgeben()
@@ -68,31 +91,53 @@ function ObisLootAddon:ErgebnisseAusgeben()
     if ObisLootCharDB.tokenHandling and itemData.isToken ~= nil then
         tokenFilter = itemData.isToken
     end
-    local gewinner = Core.ErmittleGewinner(itemData.rolls, itemData.count, self.currentId.items, tokenFilter)
+    -- Copies already awarded (e.g. certain winners of a drawn roll) stay awarded
+    local openCount = itemData.count - #itemData.gewinner
+    local neueGewinner, tied = Core.ErmittleGewinner(itemData.rolls, openCount, self.currentId.items, tokenFilter)
+
+    for _, win in ipairs(neueGewinner) do
+        table.insert(itemData.gewinner, win)
+    end
 
     -- Assign variants to winners (best variant to highest-priority winner)
     if itemData.variants and #itemData.variants > 1 then
-        Core.AssignVariantsToWinners(gewinner, itemData.variants)
+        Core.AssignVariantsToWinners(itemData.gewinner, itemData.variants)
     end
 
-    for _, win in pairs(gewinner) do
+    for _, win in ipairs(neueGewinner) do
         local displayLink = win.variantLink or self.currentItem
         local msg = win.rollArt .. ": " .. win.player.name .. " hat mit " .. win.roll .. " gewonnen! " .. displayLink
         SendChatMessage(msg, "RAID")
     end
 
-    if #gewinner == itemData.count then
-        itemData.gewinner = gewinner
-        self:BroadcastWinners(self.currentItem)
-        return "resolved"
-    elseif #gewinner > itemData.count then
-        -- Draw: leave gewinner empty so the item stays unresolved and can be rerolled
-        SendChatMessage("Unentschieden! Bitte \"/ola reroll\" ausführen", "RAID")
+    if #tied > 0 then
+        -- Remember who is tied: only they may take part in the reroll
+        itemData.drawCandidates = tied
+        local names = {}
+        for i, roll in ipairs(tied) do names[i] = roll.player.name end
+        SendChatMessage("Unentschieden zwischen " .. table.concat(names, ", ") .. "! Reroll folgt.", "RAID")
         return "draw"
-    else
-        SendChatMessage("Fehler beim ermitteln der Gewinner", "RAID")
+    end
+
+    if #itemData.rolls == 0 then
+        if itemData.rerollCandidates then
+            -- Nobody rerolled: the draw still stands
+            itemData.drawCandidates = itemData.rerollCandidates
+            SendChatMessage("Keine Reroll-Würfe, Unentschieden bleibt bestehen.", "RAID")
+            return "draw"
+        end
+        SendChatMessage("Keine Würfe für " .. self.currentItem, "RAID")
         return "error"
     end
+
+    itemData.drawCandidates = nil
+    itemData.rerollCandidates = nil
+    self:BroadcastWinners(self.currentItem)
+    local uebrig = itemData.count - #itemData.gewinner
+    if uebrig > 0 then
+        self:Print(uebrig .. "x ohne Gewinner übrig: " .. self.currentItem)
+    end
+    return "resolved"
 end
 
 ---Handle item links posted in raid chat (recording mode)
@@ -197,20 +242,14 @@ function ObisLootAddon:CHAT_MSG_SYSTEM(event, msg)
 
     if Core.HasAlreadyRolled(roll.player.guid, itemData.rolls) then return end
 
-    if IsRecording then
-        if self.currentItem then
-            table.insert(itemData.rolls, roll)
-            self:UpdateRollDisplay()
-        end
-    else
-        if not IsReroll then
-            table.insert(itemData.rolls, roll)
-            self:UpdateRollDisplay()
-        elseif Core.IsRerollEligible(roll.player.guid, self.rerollArchive[self.currentItem].gewinner) then
-            table.insert(itemData.rolls, roll)
-            self:UpdateRollDisplay()
-        end
-    end
+    -- Draw already determined: ignore late rolls until the reroll starts
+    if itemData.drawCandidates then return end
+    -- Reroll after a draw: only the tied players may roll
+    if itemData.rerollCandidates and
+        not Core.IsRerollEligible(roll.player.guid, itemData.rerollCandidates) then return end
+
+    table.insert(itemData.rolls, roll)
+    self:UpdateRollDisplay()
 end
 
 ---Get the weekly reset ID for the current raid week.
@@ -449,23 +488,7 @@ local function Commands(msg)
         ObisLootAddon:StopCurrentRoll()
 
     elseif cmd == "reroll" then
-        if not ObisLootAddon.currentItem then
-            ObisLootAddon:Print("Kein aktives Item für Reroll.")
-            return
-        end
-        SendChatMessage("Reroll für: " .. ObisLootAddon.currentItem, "RAID")
-        local origItem = ObisLootAddon.currentId.items[ObisLootAddon.currentItem]
-        ObisLootAddon.rerollArchive[ObisLootAddon.currentItem] = origItem
-        ObisLootAddon.currentId.items[ObisLootAddon.currentItem] = {
-            count = origItem.count,
-            gewinner = {},
-            rolls = {},
-            isToken = origItem.isToken,
-            bossName = origItem.bossName,
-            variants = origItem.variants,
-        }
-        IsReroll = true
-        ObisLootAddon:RegisterEvent("CHAT_MSG_SYSTEM")
+        ObisLootAddon:StartReroll()
 
     elseif cmd == "reset" then
         table.wipe(ObisLootCharDB.Ids)
@@ -501,7 +524,6 @@ local function Commands(msg)
                 ObisLootAddon:SaveId()
             end
             IsRecording = false
-            IsReroll = false
             ObisLootAddon.currentItem = nil
             ObisLootAddon:UnregisterEvent("CHAT_MSG_SYSTEM")
             ObisLootAddon:Print("Aufzeichnung beendet")

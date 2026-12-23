@@ -1,0 +1,178 @@
+--- tests_events.lua - Event, sync and trade tests against a stubbed WoW API.
+--- Run with: lua tests_events.lua
+
+-- ===================== WoW API stubs =====================
+strmatch = string.match
+format = string.format
+date = os.date
+unpack = unpack or table.unpack
+table.wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
+
+local world = {}   -- mutable state read by the stubs
+local chat, sent   -- captured raid chat / sync payloads
+
+IsInRaid = function() return world.inRaid end
+UnitName = function(unit)
+    if unit == "player" then return "Me" end
+    if unit == "NPC" then return world.tradePartner end
+    local index = tonumber((unit:match("^raid(%d+)$")))
+    return index and world.raid[index] and world.raid[index].name
+end
+local function guidOf(name) return world.guids[name] end
+UnitGUID = function(unit) return guidOf(UnitName(unit) or unit) end
+GetUnitName = UnitName
+Ambiguate = function(name) return (name:gsub("%-Home$", "")) end
+GetRaidRosterInfo = function(i)
+    local m = world.raid[i]
+    if m then return m.name, m.rank or 0, 1, 80, "Magier", "MAGE" end
+end
+UnitIsGroupLeader = function() return true end
+GetPlayerInfoByGUID = function(guid)
+    for name, g in pairs(world.guids) do
+        if g == guid and not world.uncached[guid] then return "Magier", "MAGE", "", "", 1, name, "" end
+    end
+end
+GetRealmName = function() return "Home" end
+RAID_CLASS_COLORS = { MAGE = {}, PRIEST = {} }
+for _, c in pairs(RAID_CLASS_COLORS) do
+    c.WrapTextInColorCode = function(_, text) return "|cff3fc7eb" .. text .. "|r" end
+end
+SendChatMessage = function(msg) table.insert(chat, msg) end
+RandomRoll = function() end
+RollOnLoot = function() end
+GetInstanceInfo = function() return "Raid", world.instanceType, world.difficulty, "", 0, 0, false, world.instanceId end
+GetLootRollItemInfo = function() return 1, "Item", 1, 4 end
+GetLootRollItemLink = function() return world.lootLink end
+GetServerTime = function() return 1800000000 end
+C_DateAndTime = { GetSecondsUntilWeeklyReset = function() return 1000 end }
+StaticPopupDialogs = {}
+StaticPopup_Show = function(name) world.popup = name end
+InCombatLockdown = function() return world.combat end
+CheckInteractDistance = function()
+    if world.combat then error("ADDON_ACTION_BLOCKED") end
+    return true
+end
+InitiateTrade = function() end
+ERR_TRADE_COMPLETE = "Trade complete."
+C_Container = {
+    GetContainerNumSlots = function(bag) return bag == 0 and #world.bag or 0 end,
+    GetContainerItemInfo = function(_, slot) return world.bag[slot] end,
+    PickupContainerItem = function(_, slot) world.bag[slot].isLocked = true; world.cursor = world.bag[slot].hyperlink end,
+}
+ClickTradeButton = function(i) world.tradeSlots[i] = world.cursor end
+
+-- ===================== Addon under test =====================
+local slash
+ObisLootAddon = { Player = {}, Interface = {}, ROLL_PATTERN = "(.+) würfelt. Ergebnis: (%d+) %(1%-(%d+)%)" }
+local A = ObisLootAddon
+function A:RegisterEvent() end
+function A:UnregisterEvent() end
+function A:RegisterComm() end
+function A:Print() end
+function A:RegisterChatCommand(_, handler) slash = handler end
+function A:GetArgs(msg) return msg:match("^(%S+)%s*(%S*)") end
+function A:Serialize(payload) return payload end
+function A:Deserialize(payload) return true, payload end
+function A:SendCommMessage(_, payload) table.insert(sent, payload) end
+function A:SaveId() if self.currentId.raidId then ObisLootCharDB.History[self.currentId.raidId] = self.currentId end end
+function A:GetInstanceInformation()
+    if world.instanceType == "raid" then return "Raid", "raid", world.difficulty end
+end
+
+A.Core = dofile("Core.lua")
+assert(loadfile("player.lua"))("ObisLootAddon", {})
+for _, file in ipairs({ "Events.lua", "TradeAssistant.lua", "Sync.lua", "LootManager.lua" }) do dofile(file) end
+local noop = function() end
+A.UpdateBossPanel, A.UpdateLootPopup, A.UpdateRollDisplay, A.ResetPanelDismissed = noop, noop, noop, noop
+A.InspectRaidForToken = noop
+function A:IsSetItem() return world.isToken, world.isToken and "Set" or nil end
+
+-- ===================== Test framework =====================
+local passed, failed = 0, 0
+
+local function reset()
+    chat, sent = {}, {}
+    world = {
+        inRaid = true, instanceType = "raid", difficulty = 15, instanceId = 1, isToken = false,
+        raid = { { name = "Me", rank = 2 }, { name = "Xara" }, { name = "Ymir" }, { name = "Zäcki" } },
+        guids = {
+            Me = "Player-1-0000000A", Xara = "Player-1-0000000B",
+            Ymir = "Player-1-0000000C", ["Zäcki"] = "Player-1-0000000D",
+        },
+        uncached = {}, bag = {}, tradeSlots = {},
+    }
+    ObisLootAddonDB = { MainRoster = {} }
+    ObisLootCharDB = { isLootMaster = false, tokenHandling = false, autoPass = false, Ids = {}, History = {} }
+    A.currentId = { id = 0, raidId = "W", items = {}, roster = {}, dropOrder = {} }
+    ObisLootCharDB.Ids[0] = A.currentId
+    A.currentItem, A.lootPool, A.rerollArchive, A.lastBossName, A.pendingTrades = nil, {}, {}, "Boss", nil
+end
+
+local function test(name, fn)
+    reset()
+    local ok, err = pcall(fn)
+    if ok then passed = passed + 1 else failed = failed + 1 end
+    print((ok and "  PASS: " or "  FAIL: ") .. name .. (ok and "" or " - " .. tostring(err)))
+end
+
+local function eq(actual, expected, msg)
+    if actual ~= expected then
+        error((msg or "eq") .. ": expected " .. tostring(expected) .. ", got " .. tostring(actual), 2)
+    end
+end
+
+local function link(id, bonus)
+    return "|cffa335ee|Hitem:" .. id .. "::::::::80:1::3:1:" .. (bonus or 1) .. ":::|h[Item" .. id .. "]|h|r"
+end
+local function drop(itemLink) world.lootLink = itemLink; A:START_LOOT_ROLL(nil, 1) end
+local function roll(name, value) A:CHAT_MSG_SYSTEM(nil, name .. " würfelt. Ergebnis: " .. value .. " (1-100)") end
+local function winner(name, value)
+    return { player = { name = name, guid = world.guids[name], class = "MAGE", isMain = true }, roll = value or 1, rollArt = "mainspec" }
+end
+
+-- ===================== Draws and rerolls =====================
+print("\n=== Draws and rerolls ===")
+
+test("only tied players can reroll and the reroll decides the item", function()
+    local item = link(1)
+    drop(item)
+    A:StartLootRoll(item)
+    roll("Xara", 90); roll("Ymir", 90); roll("Zäcki", 10)
+    A:StopCurrentRoll()
+    eq(A.currentItem, item, "item stays active")
+    eq(#A.currentId.items[item].gewinner, 0, "no winner yet")
+    slash("reroll")
+    roll("Zäcki", 100); roll("Xara", 20); roll("Ymir", 50)
+    eq(#A.currentId.items[item].rolls, 2, "accepted rerolls")
+    A:StopCurrentRoll()
+    eq(#A.currentId.items[item].gewinner, 1)
+    eq(A.currentId.items[item].gewinner[1].player.name, "Ymir")
+    eq(A.currentItem, nil)
+end)
+
+test("certain winner of a drawn multi-drop is kept", function()
+    local item = link(1)
+    drop(item); drop(item)
+    A:StartLootRoll(item)
+    roll("Me", 99); roll("Xara", 50); roll("Ymir", 50)
+    A:StopCurrentRoll()
+    A:StartReroll()
+    roll("Xara", 5); roll("Ymir", 4)
+    A:StopCurrentRoll()
+    local g = A.currentId.items[item].gewinner
+    eq(#g, 2); eq(g[1].player.name, "Me"); eq(g[2].player.name, "Xara")
+end)
+
+test("a new roll after an open draw is not restricted", function()
+    drop(link(1)); drop(link(2))
+    A:StartLootRoll(link(1))
+    roll("Xara", 90); roll("Ymir", 90)
+    A:StopCurrentRoll(); A:StartReroll()
+    A:StartLootRoll(link(2))
+    roll("Zäcki", 10)
+    eq(#A.currentId.items[link(2)].rolls, 1)
+end)
+
+-- ===================== SUMMARY =====================
+print(string.format("\n=== Results: %d/%d passed, %d failed ===\n", passed, passed + failed, failed))
+if failed > 0 then os.exit(1) end

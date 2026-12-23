@@ -335,7 +335,9 @@ local function CreateRollingRow(itemLink, itemData)
     local isReroll = ObisLootAddon.rerollArchive and ObisLootAddon.rerollArchive[itemLink]
     local statusLabel = AceGUI:Create("Label") --[[@as AceGUILabel]]
     statusLabel:SetRelativeWidth(0.50)
-    if isReroll then
+    if itemData.drawCandidates then
+        statusLabel:SetText(UI.Colorize("* Unentschieden", UI.Colors.TradeOOR))
+    elseif isReroll then
         statusLabel:SetText(UI.Colorize("* Reroll", UI.Colors.Rolling))
     else
         statusLabel:SetText(UI.Colorize("* Rolling...", UI.Colors.Rolling))
@@ -419,7 +421,7 @@ local function CreateRollingRow(itemLink, itemData)
         prevBtn:SetFullWidth(true)
 
         local reason = ""
-        if prevData and prevData.gewinner and #prevData.gewinner > 1 then
+        if prevData and prevData.drawCandidates then
             reason = ", tie"
         end
         prevBtn:SetText((isExpanded and "  v " or "  > ") ..
@@ -450,10 +452,17 @@ local function CreateRollingRow(itemLink, itemData)
     if ObisLootAddon:IsManager() then
         local stopBtn = AceGUI:Create("Button") --[[@as AceGUIButton]]
         stopBtn:SetFullWidth(true)
-        stopBtn:SetText(UI.Colorize("[X] Stop Roll", UI.Colors.TradeOOR))
-        stopBtn:SetCallback("OnClick", function()
-            ObisLootAddon:StopCurrentRoll()
-        end)
+        if itemData.drawCandidates then
+            stopBtn:SetText(UI.Colorize("Reroll", UI.Colors.Rolling))
+            stopBtn:SetCallback("OnClick", function()
+                ObisLootAddon:StartReroll()
+            end)
+        else
+            stopBtn:SetText(UI.Colorize("[X] Stop Roll", UI.Colors.TradeOOR))
+            stopBtn:SetCallback("OnClick", function()
+                ObisLootAddon:StopCurrentRoll()
+            end)
+        end
         group:AddChild(stopBtn)
     end
 
@@ -747,7 +756,10 @@ local function CreateUnresolvedRow(itemLink, itemData, isCurrent)
             rollBtn:SetRelativeWidth(0.18)
             rollBtn:SetCallback("OnClick", function()
                 ObisLootAddon.currentItem = itemLink
-                ObisLootAddon.currentId.items[itemLink].rolls = {}
+                local data = ObisLootAddon.currentId.items[itemLink]
+                data.rolls = {}
+                data.drawCandidates = nil
+                data.rerollCandidates = nil
                 SendChatMessage("Gewürfelt wird für: " .. itemLink, "RAID")
                 ObisLootAddon:UpdateBossPanel()
                 ObisLootAddon:RegisterEvent("CHAT_MSG_SYSTEM")
