@@ -132,6 +132,26 @@ test("reopening the panel adds no hooks or frames", function()
     assert(FRAMES == frames and HOOKS == hooks, "frames or hooks grew")
 end)
 
+test("selected history raid survives a rebuild", function()
+    A.currentItem = nil
+    ObisLootCharDB.History = { W = A.currentId, ["W-2026-01-07"] = { items = {}, roster = {} } }
+    local AceGUI = LibStub("AceGUI-3.0")
+    local create, dropdown = AceGUI.Create, nil
+    AceGUI.Create = function(self, widgetType)
+        local widget = create(self, widgetType)
+        if widgetType == "Dropdown" then dropdown = dropdown or widget end
+        return widget
+    end
+    rebuild()
+    assert(dropdown, "history dropdown exists")
+    dropdown:Fire("OnValueChanged", "W-2026-01-07")
+    flush()
+    dropdown = nil
+    rebuild()
+    AceGUI.Create = create
+    assert(dropdown:GetValue() == "W-2026-01-07", tostring(dropdown:GetValue()))
+end)
+
 -- NEXT TESTS
 
 print(string.format("\n=== Results: %d/%d passed, %d failed ===\n", passed, passed + failed, failed))

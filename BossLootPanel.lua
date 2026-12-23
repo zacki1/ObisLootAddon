@@ -27,6 +27,7 @@ local rangeTicker = nil       -- single ticker for all trade range checks
 local tradeButtons = {}       -- {frame, winnerName, itemLink} refs for range updates
 local savedScrollValue = 0
 local currentScroll = nil     -- reference to active ScrollFrame widget
+local selectedRaidId = "__ALL__"  -- raid shown in history mode
 local userDismissedPanel = false  -- true when user closed panel while loot was active
 
 local ROLL_ART_LIST = { "mainspec", "offspec", "transmog" }
@@ -1152,21 +1153,18 @@ function ObisLootAddon:RebuildBossPanel()
             end
         end
         historyDropdown:SetList(historyList, historyOrder)
-        historyDropdown:SetValue("__ALL__")
+        if not historyList[selectedRaidId] then selectedRaidId = "__ALL__" end
+        historyDropdown:SetValue(selectedRaidId)
 
         historyDropdown:SetCallback("OnValueChanged", function(_, _, raidId)
-            -- Remove everything after the dropdown, then rebuild
-            local children = scroll.children
-            for i = #children, 2, -1 do
-                children[i]:Release()
-                children[i] = nil
-            end
-            BuildHistoryContent(scroll, raidId)
-            scroll:DoLayout()
+            selectedRaidId = raidId
+            savedScrollValue = 0
+            currentScroll = nil
+            ObisLootAddon:UpdateBossPanel()
         end)
 
         scroll:AddChild(historyDropdown)
-        BuildHistoryContent(scroll, "__ALL__")
+        BuildHistoryContent(scroll, selectedRaidId)
     end
 
     scroll:ResumeLayout()
