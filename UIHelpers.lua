@@ -120,6 +120,26 @@ function UIHelpers.CreatePulsingText(parent, text, color)
     return fs
 end
 
+local BUTTON_PADDING = 4
+local ACE_BUTTON_PADDING = 15  -- set by the AceGUI button constructor
+
+local function SetButtonPadding(button, padding, wordWrap)
+    button.text:ClearAllPoints()
+    button.text:SetPoint("TOPLEFT", padding, -1)
+    button.text:SetPoint("BOTTOMRIGHT", -padding, 1)
+    button.text:SetWordWrap(wordWrap)
+end
+
+---Reduce the text padding of a narrow AceGUI button and keep its label on one line.
+---AceGUI shares its buttons with other addons, so this is undone on release.
+---@param button AceGUIButton
+function UIHelpers.CompactButton(button)
+    SetButtonPadding(button, BUTTON_PADDING, false)
+    button:SetCallback("OnRelease", function(widget)
+        SetButtonPadding(widget, ACE_BUTTON_PADDING, true)
+    end)
+end
+
 local RESIZE_SETTLE_DELAY = 0.1  -- seconds without a size change
 local RESIZE_SETTLE_FRAMES = 3
 local DEFER_KEY = "olaDeferLayout"

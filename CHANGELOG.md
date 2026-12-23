@@ -20,6 +20,7 @@
 - **Roster window** - No longer fails on WoW 12.1
 - **/ola debug loot** - Simulated items are shown in the panel again
 - **Resizing** - Dragging the size of the loot or roster window no longer recalculates every row on each step. Rows adjust once the mouse button is released
+- **Button labels** - MS, TMog, Pass, Roll and Handeln are no longer cut off
 
 ### Changed
 - **Libraries** - Updated Ace3 to r1403 and LibDBIcon to v12.1.2

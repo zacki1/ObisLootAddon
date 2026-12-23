@@ -192,6 +192,19 @@ test("dragging the window size lays out the rows once", function()
     assert(passes == 1 and not watcher.shown, "stopped after closing")
 end)
 
+test("released buttons get their AceGUI padding back", function()
+    local AceGUI = LibStub("AceGUI-3.0")
+    local button = AceGUI:Create("Button")
+    local padding, wrap
+    button.text = { ClearAllPoints = function() end, SetText = function() end,
+        SetPoint = function(_, point, x) if point == "TOPLEFT" then padding = x end end,
+        SetWordWrap = function(_, value) wrap = value end }
+    A.UIHelpers.CompactButton(button)
+    assert(padding == 4 and wrap == false, "compact")
+    button:Release()
+    assert(padding == 15 and wrap == true, "restored")
+end)
+
 
 print(string.format("\n=== Results: %d/%d passed, %d failed ===\n", passed, passed + failed, failed))
 if failed > 0 then os.exit(1) end

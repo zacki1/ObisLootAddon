@@ -136,6 +136,7 @@ end
 local function CreateSelectionButton(itemLink, selection, labelText, currentSelection, eligible)
     local btn = CreateWidget("Button") --[[@as AceGUIButton]]
     btn:SetRelativeWidth(0.10)
+    UI.CompactButton(btn)
 
     local colorKey = UI.RollArtColor[selection] or "Pass"
     local c = UI.Colors[colorKey] or UI.Colors.Pass
@@ -244,7 +245,7 @@ local function CreatePreSelectionRow(itemLink, poolEntry)
 
     -- Summary badges
     local summary = CreateWidget("Label") --[[@as AceGUILabel]]
-    summary:SetRelativeWidth(isManager and 0.10 or 0.15)
+    summary:SetRelativeWidth(isManager and 0.18 or 0.28)
     summary:SetText(BuildSummaryBadges(poolEntry.preSelections))
     group:AddChild(summary)
 
@@ -252,6 +253,7 @@ local function CreatePreSelectionRow(itemLink, poolEntry)
     if isManager then
         local rollBtn = CreateWidget("Button") --[[@as AceGUIButton]]
         rollBtn:SetRelativeWidth(0.10)
+        UI.CompactButton(rollBtn)
         rollBtn:SetText(UI.Colorize("Roll", UI.Colors.Traded))
         rollBtn:SetCallback("OnClick", function()
             ObisLootAddon:StartLootRoll(itemLink)
@@ -300,6 +302,7 @@ local function CreatePreSelectionRow(itemLink, poolEntry)
     -- Expand/collapse button
     local expandBtn = CreateWidget("Button") --[[@as AceGUIButton]]
     expandBtn:SetRelativeWidth(0.05)
+    UI.CompactButton(expandBtn)
     expandBtn:SetText(expandedItems[itemLink] and "^" or "v")
     expandBtn:SetCallback("OnClick", function()
         expandedItems[itemLink] = not expandedItems[itemLink]
@@ -549,6 +552,7 @@ local function CreateResolvedRow(itemLink, winner, itemData, isCurrent, copyLabe
     if isManager then
         local printBtn = CreateWidget("Button") --[[@as AceGUIButton]]
         printBtn:SetRelativeWidth(0.12)
+        UI.CompactButton(printBtn)
         printBtn:SetText("Rolls")
         printBtn:SetCallback("OnClick", function()
             ObisLootAddon:PrintListInChat(itemLink)
@@ -566,7 +570,8 @@ local function CreateResolvedRow(itemLink, winner, itemData, isCurrent, copyLabe
             group:AddChild(tradedLabel)
         else
             local tradeBtn = CreateWidget("Button") --[[@as AceGUIButton]]
-            tradeBtn:SetRelativeWidth(0.14)
+            tradeBtn:SetRelativeWidth(0.17)
+            UI.CompactButton(tradeBtn)
             local inRange = ObisLootAddon:IsInTradeRange(winner.player.name)
             if inRange then
                 tradeBtn:SetText("|cff2ecc71o|r" .. " Handeln")
@@ -650,6 +655,7 @@ local function CreateResolvedRow(itemLink, winner, itemData, isCurrent, copyLabe
     -- Expand/collapse button for roll details (all users)
     local expandBtn = CreateWidget("Button") --[[@as AceGUIButton]]
     expandBtn:SetRelativeWidth(0.05)
+    UI.CompactButton(expandBtn)
     expandBtn:SetText(expandedItems[itemLink] and "^" or "v")
     expandBtn:SetCallback("OnClick", function()
         expandedItems[itemLink] = not expandedItems[itemLink]
@@ -733,6 +739,7 @@ local function CreateUnresolvedRow(itemLink, itemData, isCurrent)
             local rollBtn = CreateWidget("Button") --[[@as AceGUIButton]]
             rollBtn:SetText("Roll starten")
             rollBtn:SetRelativeWidth(0.18)
+            UI.CompactButton(rollBtn)
             rollBtn:SetCallback("OnClick", function()
                 ObisLootAddon.currentItem = itemLink
                 local data = ObisLootAddon.currentId.items[itemLink]
