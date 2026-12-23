@@ -2,6 +2,7 @@
 --- Managers broadcast winner updates; all members receive and merge silently.
 
 local COMM_PREFIX = "ObiLoot"
+local Core = ObisLootAddon.Core
 
 function ObisLootAddon:RegisterSync()
     self:RegisterComm(COMM_PREFIX)
@@ -182,9 +183,21 @@ function ObisLootAddon:HandleWinnersSync(payload)
     if not self.currentId.raidId then return end
     if payload.raidId ~= self.currentId.raidId then return end
 
-    local itemData = self.currentId.items[payload.itemLink]
+    -- Look up by exact link first, then by base itemID (variant match) to
+    -- avoid creating a duplicate row when the local entry was stored under
+    -- a different bonus-ID variant of the same item.
+    local localKey = payload.itemLink
+    local itemData = self.currentId.items[localKey]
     if not itemData then
-        -- Item not yet known locally, create it
+        local itemID = Core.ExtractItemID(payload.itemLink)
+        local variantKey = itemID and Core.FindVariantKey(itemID, self.currentId.items)
+        if variantKey then
+            localKey = variantKey
+            itemData = self.currentId.items[variantKey]
+        end
+    end
+
+    if not itemData then
         self.currentId.items[payload.itemLink] = {
             count = payload.count or #payload.gewinner,
             rolls = payload.rolls or {},

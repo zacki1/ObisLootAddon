@@ -28,10 +28,16 @@ function ObisLootAddon:IsManager()
 end
 
 ---Stop the current roll: determine winners, save, clean up state.
+---On a draw, keeps the item active so `/ola reroll` can be used.
 function ObisLootAddon:StopCurrentRoll()
-    self:UnregisterEvent("CHAT_MSG_SYSTEM")
-    self:ErgebnisseAusgeben()
+    local status = self:ErgebnisseAusgeben()
     self:SaveId()
+    if status == "draw" then
+        -- Draw: leave item active for reroll; keep CHAT_MSG_SYSTEM registered
+        self:UpdateBossPanel()
+        return
+    end
+    self:UnregisterEvent("CHAT_MSG_SYSTEM")
     local stoppedItem = self.currentItem
     self.currentItem = nil
     IsReroll = false
@@ -53,7 +59,8 @@ local function ParseRollMessage(text)
     }
 end
 
----Announce winners in raid chat and store results
+---Announce winners in raid chat and store results.
+---@return "resolved"|"draw"|"error"
 function ObisLootAddon:ErgebnisseAusgeben()
     local itemData = self.currentId.items[self.currentItem]
     table.sort(itemData.rolls, Core.SortRolls)
@@ -77,13 +84,14 @@ function ObisLootAddon:ErgebnisseAusgeben()
     if #gewinner == itemData.count then
         itemData.gewinner = gewinner
         self:BroadcastWinners(self.currentItem)
+        return "resolved"
     elseif #gewinner > itemData.count then
-        itemData.gewinner = gewinner
-        self:BroadcastWinners(self.currentItem)
+        -- Draw: leave gewinner empty so the item stays unresolved and can be rerolled
         SendChatMessage("Unentschieden! Bitte \"/ola reroll\" ausführen", "RAID")
+        return "draw"
     else
         SendChatMessage("Fehler beim ermitteln der Gewinner", "RAID")
-        -- Item stays with empty gewinner and rolls intact for reroll or manual assignment
+        return "error"
     end
 end
 
@@ -174,6 +182,8 @@ end
 function ObisLootAddon:ENCOUNTER_END(_, _, encounterName, _, _, success)
     if success == 1 then
         self.lastBossName = encounterName
+        -- New boss kill: allow panel to auto-open again for the fresh loot cycle
+        self:ResetPanelDismissed()
     end
 end
 

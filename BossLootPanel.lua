@@ -16,6 +16,7 @@ local rangeTicker = nil       -- single ticker for all trade range checks
 local tradeButtons = {}       -- {frame, winnerName, itemLink} refs for range updates
 local savedScrollValue = 0
 local currentScroll = nil     -- reference to active ScrollFrame widget
+local userDismissedPanel = false  -- true when user closed panel while loot was active
 
 local ROLL_ART_LIST = { "mainspec", "offspec", "transmog" }
 local ROLL_ART_LABELS = { "MS", "OS", "TMog" }
@@ -63,6 +64,11 @@ local function CreatePanelFrame()
     frame:SetLayout("Fill")
     frame:SetCallback("OnClose", function(widget)
         StopRangeTicker()
+        -- If loot is still active, remember the user dismissed it intentionally
+        -- so subsequent updates don't reopen the panel until a new loot cycle.
+        if next(ObisLootAddon.lootPool) or ObisLootAddon.currentItem then
+            userDismissedPanel = true
+        end
         AceGUI:Release(widget)
         PanelFrame = nil
         contentWrapper = nil
@@ -862,16 +868,10 @@ local function AddBossSection(scroll, bossName, items, itemOrder, isCurrent, col
             else
                 expandedBosses[bossKey] = not expandedBosses[bossKey]
             end
-            local nowExpanded = expandedBosses[bossKey] ~= false
-            local newArrow = nowExpanded and "v " or "> "
-            bossLabel:SetText(UI.Colorize(newArrow .. (bossName or "Unknown"), { r = 1, g = 1, b = 1 }) ..
-                "  " .. UI.Colorize(itemCount .. " items · " .. resolvedCount .. " resolved", UI.Colors.TextDim))
-            if nowExpanded then
-                fillBossItems()
-            else
-                itemsGroup:ReleaseChildren()
-            end
-            if currentScroll then currentScroll:DoLayout() end
+            -- Full rebuild: keeps sibling boss sections from being mis-sized
+            -- by an empty itemsGroup container after List layout. Scroll
+            -- position is preserved by UpdateBossPanel.
+            ObisLootAddon:UpdateBossPanel()
         end)
     end
 
@@ -1033,8 +1033,12 @@ end
 function ObisLootAddon:UpdateBossPanel()
     -- Auto-open panel when loot arrives and panel is not yet shown
     local hasActiveLoot = next(self.lootPool) ~= nil or self.currentItem ~= nil
+    if not hasActiveLoot then
+        -- Loot cycle ended: allow next cycle to auto-open again
+        userDismissedPanel = false
+    end
     if not PanelFrame then
-        if hasActiveLoot then
+        if hasActiveLoot and not userDismissedPanel then
             self:ToggleBossPanel()
         end
         return
@@ -1055,6 +1059,15 @@ function ObisLootAddon:UpdateBossPanel()
     scroll:SetLayout("List")
     scroll:SetFullWidth(true)
     scroll:SetFullHeight(true)
+
+    -- Seed scroll value before children are added so the initial layout
+    -- uses the saved position instead of snapping to 0 (and visibly
+    -- jumping back) before a deferred restore can fire.
+---@diagnostic disable-next-line: invisible
+    if savedScrollValue > 0 and scroll.localstatus then
+---@diagnostic disable-next-line: invisible
+        scroll.localstatus.scrollvalue = savedScrollValue
+    end
 
     if hasActiveLoot then
         BuildActiveContent(scroll)
@@ -1126,6 +1139,12 @@ function ObisLootAddon:RefreshRollDisplay()
     end
 end
 
+---Reset the dismissed flag so the next loot cycle can auto-open the panel.
+---Called on new boss kill (`ENCOUNTER_END`).
+function ObisLootAddon:ResetPanelDismissed()
+    userDismissedPanel = false
+end
+
 ---Toggle the boss panel. Shows active mode if loot is pending, else history.
 function ObisLootAddon:ToggleBossPanel()
     if PanelFrame and PanelFrame:IsShown() then
@@ -1136,6 +1155,8 @@ function ObisLootAddon:ToggleBossPanel()
         return
     end
 
+    -- Manual open clears the dismissed flag
+    userDismissedPanel = false
     savedScrollValue = 0
     currentScroll = nil
 
