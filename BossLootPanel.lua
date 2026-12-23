@@ -67,6 +67,8 @@ end
 -- Frame creation & lifecycle
 -- ============================================================================
 
+local hookedFrames = {}       -- raw frames that already have our resize hook
+
 local function CreatePanelFrame()
     local frame = AceGUI:Create("Frame") --[[@as AceGUIFrame]]
     frame:SetTitle("ObisLootAddon")
@@ -92,11 +94,16 @@ local function CreatePanelFrame()
 ---@diagnostic disable-next-line: invisible
     UI.ApplyDarkBackdrop(frame.frame)
 
-    -- Debounced layout on resize
-    local layoutPending = false
+    -- Debounced layout on resize. AceGUI reuses frames and hooks cannot be
+    -- removed, so hook each frame only once.
 ---@diagnostic disable-next-line: invisible
-    frame.frame:HookScript("OnSizeChanged", function()
-        if not layoutPending then
+    local rawFrame = frame.frame
+    if hookedFrames[rawFrame] then return frame end
+    hookedFrames[rawFrame] = true
+    local layoutPending = false
+    rawFrame:HookScript("OnSizeChanged", function()
+---@diagnostic disable-next-line: invisible
+        if not layoutPending and PanelFrame and PanelFrame.frame == rawFrame then
             layoutPending = true
             C_Timer.After(0, function()
                 layoutPending = false
@@ -520,18 +527,9 @@ local function CreateResolvedRow(itemLink, winner, itemData, isCurrent, copyLabe
             ObisLootAddon:UpdateBossPanel()
         end)
 
-        -- Dynamic pullout sizing
+        -- Limit the pullout to the panel height. AceGUI resets this on release.
 ---@diagnostic disable-next-line: invisible, undefined-field
-        playerDD.button:HookScript("OnClick", function()
----@diagnostic disable-next-line: undefined-field
-            if playerDD.pullout then
-                local listHeight = #nameOrder * 24 + 16
----@diagnostic disable-next-line: invisible
-                local frameHeight = PanelFrame.frame:GetHeight()
----@diagnostic disable-next-line: undefined-field
-                playerDD.pullout:SetMaxHeight(math.min(listHeight, frameHeight))
-            end
-        end)
+        playerDD.pullout:SetMaxHeight(math.min(#nameOrder * 24 + 34, PanelFrame.frame:GetHeight()))
         group:AddChild(playerDD)
 
         -- Roll art dropdown

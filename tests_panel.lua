@@ -88,8 +88,9 @@ for _, manager in ipairs({ true, false }) do
     local role = manager and "manager" or "viewer"
     test("rebuilds reuse all frames (" .. role .. ")", function()
         MANAGER = manager
-        local frames = growth()
+        local frames, hooks = growth()
         assert(frames == 0, frames .. " new frames")
+        assert(hooks == 0, hooks .. " new hooks")
         assert(#REPORTED == 0, tostring(REPORTED[1]))
     end)
     test("a row that fails to build does not leak frames (" .. role .. ")", function()
@@ -122,6 +123,13 @@ test("a burst of updates causes one rebuild", function()
     flush()
     A.RebuildBossPanel = original
     assert(count == 1, count .. " rebuilds")
+end)
+
+test("reopening the panel adds no hooks or frames", function()
+    A:ToggleBossPanel(); A:ToggleBossPanel()
+    local frames, hooks = FRAMES, HOOKS
+    for _ = 1, 4 do A:ToggleBossPanel() end
+    assert(FRAMES == frames and HOOKS == hooks, "frames or hooks grew")
 end)
 
 -- NEXT TESTS
