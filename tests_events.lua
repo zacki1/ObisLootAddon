@@ -385,6 +385,14 @@ test("leaving the raid group clears the pool", function()
     eq(next(A.lootPool), nil)
 end)
 
+test("sync messages carry only the needed player data", function()
+    drop(link(1)); A:StartLootRoll(link(1)); roll("Xara", 90); A:StopCurrentRoll()
+    A:BroadcastFullSync()
+    local player = sent[#sent].items[link(1)].rolls[1].player
+    eq(player.name, "Xara"); eq(player.guid, world.guids.Xara); eq(player.class, "MAGE")
+    eq(player.realm, nil); eq(rawget(player, "coloredName"), nil)
+end)
+
 -- ===================== Sender checks =====================
 print("\n=== Sender checks ===")
 

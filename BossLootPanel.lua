@@ -123,6 +123,15 @@ local function CreatePanelFrame()
     return frame
 end
 
+---Class-colored name. Players from sync messages or saved data are plain tables
+---without methods, so resolve them first.
+---@param player player
+---@return string
+local function ColoredNameOf(player)
+    local resolved = ObisLootAddon:GetPlayer(player.guid, player)
+    return resolved and resolved:GetColoredName() or player.name or "Unbekannt"
+end
+
 -- ============================================================================
 -- Item icon with quality border
 -- ============================================================================
@@ -413,7 +422,7 @@ local function CreateRollingRow(itemLink, itemData)
                 local mainTag = roll.player.isMain and
                     UI.Colorize(" Main", UI.Colors.TextDim) or
                     UI.Colorize(" Alt", UI.Colors.TextDim)
-                rollLabel:SetText("  " .. roll.player:GetColoredName() .. mainTag ..
+                rollLabel:SetText("  " .. ColoredNameOf(roll.player) .. mainTag ..
                     "  " .. UI.FormatRollBadge(roll.roll, roll.rollArt))
                 rollScroll:AddChild(rollLabel)
             end
@@ -458,7 +467,7 @@ local function CreateRollingRow(itemLink, itemData)
                 local rollLabel = CreateWidget("Label") --[[@as AceGUILabel]]
                 rollLabel:SetFullWidth(true)
                 rollLabel:SetText(UI.Colorize(
-                    "    " .. roll.player:GetColoredName() .. "  " ..
+                    "    " .. ColoredNameOf(roll.player) .. "  " ..
                     (roll.rollArt == "mainspec" and "MS" or roll.rollArt == "offspec" and "OS" or "TMog") ..
                     " " .. roll.roll,
                     UI.Colors.TextDim))
@@ -508,8 +517,7 @@ local function CreateResolvedRow(itemLink, winner, itemData, isCurrent, copyLabe
     group:AddChild(itemLabel)
 
     local isManager = ObisLootAddon:IsManager()
-    local player = ObisLootAddon:GetPlayer(winner.player.guid, winner.player) or winner.player
-    local coloredName = player.GetColoredName and player:GetColoredName() or player.name or "Unbekannt"
+    local coloredName = ColoredNameOf(winner.player)
 
     if isManager and isCurrent then
         -- Editable winner dropdown
@@ -652,8 +660,7 @@ local function CreateResolvedRow(itemLink, winner, itemData, isCurrent, copyLabe
                 for _, roll in ipairs(tierRolls) do
                     local rollLabel = CreateWidget("Label") --[[@as AceGUILabel]]
                     rollLabel:SetFullWidth(true)
-                    local rPlayer = ObisLootAddon:GetPlayer(roll.player.guid, roll.player) or roll.player
-                    local name = rPlayer.GetColoredName and rPlayer:GetColoredName() or rPlayer.name or "Unbekannt"
+                    local name = ColoredNameOf(roll.player)
                     local mainTag = roll.player.isMain
                         and UI.Colorize(" Main", UI.Colors.TextDim)
                         or UI.Colorize(" Alt", UI.Colors.TextDim)

@@ -8,6 +8,24 @@ function ObisLootAddon:RegisterSync()
     self:RegisterComm(COMM_PREFIX)
 end
 
+---Copy rolls for sending with only the player data receivers need.
+---@param rolls roll[]?
+---@return roll[]
+local function SlimRolls(rolls)
+    local slim = {}
+    for i, roll in ipairs(rolls or {}) do
+        local player = roll.player
+        slim[i] = {
+            player = { guid = player.guid, name = player.name, class = player.class, isMain = player.isMain },
+            roll = roll.roll,
+            rollArt = roll.rollArt,
+            variantLink = roll.variantLink,
+            traded = roll.traded,
+        }
+    end
+    return slim
+end
+
 ---Broadcast a single item's winner data to the raid.
 ---Manager-only: called after winner determination, manual change, or trade.
 ---@param itemLink string
@@ -25,13 +43,13 @@ function ObisLootAddon:BroadcastWinners(itemLink, closed)
         raidId = self.currentId.raidId,
         itemLink = itemLink,
         count = itemData.count,
-        gewinner = itemData.gewinner,
+        gewinner = SlimRolls(itemData.gewinner),
         traded = itemData.traded,
         bossName = itemData.bossName,
         difficulty = itemData.difficulty,
         isToken = itemData.isToken,
         variants = itemData.variants,
-        rolls = itemData.rolls,
+        rolls = SlimRolls(itemData.rolls),
         closed = closed,
     }
     self:SendSyncMessage(payload)
@@ -44,10 +62,24 @@ function ObisLootAddon:BroadcastFullSync()
     if not self:IsManager() then return end
     if not self.currentId.raidId then return end
 
+    local items = {}
+    for itemLink, itemData in pairs(self.currentId.items) do
+        items[itemLink] = {
+            count = itemData.count,
+            gewinner = SlimRolls(itemData.gewinner),
+            rolls = SlimRolls(itemData.rolls),
+            traded = itemData.traded,
+            bossName = itemData.bossName,
+            difficulty = itemData.difficulty,
+            isToken = itemData.isToken,
+            variants = itemData.variants,
+        }
+    end
+
     local payload = {
         type = "FULL_SYNC",
         raidId = self.currentId.raidId,
-        items = self.currentId.items,
+        items = items,
         dropOrder = self.currentId.dropOrder,
     }
     self:SendSyncMessage(payload)
