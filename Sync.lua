@@ -149,6 +149,31 @@ function ObisLootAddon:SendSyncMessage(payload)
     self:SendCommMessage(COMM_PREFIX, serialized, "RAID")
 end
 
+---Message types only raid leader, assists or the announced loot master may send.
+local MANAGER_ONLY = {
+    WINNERS = true,
+    FULL_SYNC = true,
+    ROLL_START = true,
+    PRE_ROLL_SYNC = true,
+    LOOT_MASTER = true,
+}
+
+---Name of the loot master announced by a manager. Stays valid if they lose assist.
+local announcedLootMaster = nil
+
+---@param sender string
+---@return boolean
+local function IsManagerSender(sender)
+    local senderName = Ambiguate(sender, "none")
+    for i = 1, 40 do
+        local name, rank = GetRaidRosterInfo(i)
+        if name and Ambiguate(name, "none") == senderName then
+            return Core.IsManager(rank) or senderName == announcedLootMaster
+        end
+    end
+    return false
+end
+
 ---AceComm callback: dispatches incoming messages by type.
 ---@param prefix string
 ---@param message string
@@ -163,6 +188,7 @@ function ObisLootAddon:OnCommReceived(prefix, message, distribution, sender)
 
     local success, payload = self:Deserialize(message)
     if not success or type(payload) ~= "table" then return end
+    if MANAGER_ONLY[payload.type] and not IsManagerSender(sender) then return end
 
     if payload.type == "WINNERS" then
         self:HandleWinnersSync(payload)
@@ -177,7 +203,7 @@ function ObisLootAddon:OnCommReceived(prefix, message, distribution, sender)
     elseif payload.type == "PRE_ROLL_SYNC" then
         self:HandlePreRollSync(payload)
     elseif payload.type == "LOOT_MASTER" then
-        self:HandleLootMasterSync(payload)
+        self:HandleLootMasterSync(payload, sender)
     end
 end
 
@@ -357,9 +383,17 @@ end
 ---Handle loot master status change from another player.
 ---If someone activates loot master, deactivate locally to ensure only one.
 ---@param payload lootMasterPayload
-function ObisLootAddon:HandleLootMasterSync(payload)
+---@param sender string
+function ObisLootAddon:HandleLootMasterSync(payload, sender)
     if not self.currentId.raidId then return end
     if payload.raidId ~= self.currentId.raidId then return end
+
+    local senderName = Ambiguate(sender, "none")
+    if payload.active then
+        announcedLootMaster = senderName
+    elseif announcedLootMaster == senderName then
+        announcedLootMaster = nil
+    end
 
     if payload.active then
         -- Another player claimed loot master — deactivate ours

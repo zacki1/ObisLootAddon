@@ -385,6 +385,34 @@ test("leaving the raid group clears the pool", function()
     eq(next(A.lootPool), nil)
 end)
 
+-- ===================== Sender checks =====================
+print("\n=== Sender checks ===")
+
+test("winners from a normal raid member are ignored", function()
+    local payload = { type = "WINNERS", raidId = "W", itemLink = link(1), count = 1, gewinner = { winner("Xara") } }
+    A:OnCommReceived("ObiLoot", payload, "RAID", "Xara")
+    eq(next(A.currentId.items), nil)
+    world.raid[2].rank = 1
+    A:OnCommReceived("ObiLoot", payload, "RAID", "Xara-Home")
+    eq(A.currentId.items[link(1)] ~= nil, true)
+end)
+
+test("loot master keeps permission after losing assist", function()
+    world.raid[2].rank = 1
+    A:OnCommReceived("ObiLoot", { type = "LOOT_MASTER", raidId = "W", active = true, playerName = "Xara" }, "RAID", "Xara")
+    world.raid[2].rank = 0
+    A:OnCommReceived("ObiLoot", { type = "WINNERS", raidId = "W", itemLink = link(1), count = 1,
+        gewinner = { winner("Ymir") } }, "RAID", "Xara")
+    eq(A.currentId.items[link(1)] ~= nil, true)
+end)
+
+test("normal members can still send their own pre-roll", function()
+    drop(link(1))
+    A:OnCommReceived("ObiLoot", { type = "PRE_ROLL", raidId = "W", itemLink = link(1),
+        playerGuid = world.guids.Xara, selection = "mainspec" }, "RAID", "Xara")
+    eq(A.lootPool[link(1)].preSelections[world.guids.Xara], "mainspec")
+end)
+
 -- ===================== SUMMARY =====================
 print(string.format("\n=== Results: %d/%d passed, %d failed ===\n", passed, passed + failed, failed))
 if failed > 0 then os.exit(1) end
