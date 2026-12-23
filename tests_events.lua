@@ -291,6 +291,13 @@ test("two copies for one player are tracked separately", function()
     eq(A:IsTraded(link(1), world.guids.Xara, second), false)
 end)
 
+test("range check does not call protected API in combat", function()
+    world.combat = true
+    eq(A:IsInTradeRange("Xara"), false)
+    A:StartTrade("Xara", link(1))
+    eq(A.pendingTrades, nil)
+end)
+
 -- ===================== SUMMARY =====================
 print(string.format("\n=== Results: %d/%d passed, %d failed ===\n", passed, passed + failed, failed))
 if failed > 0 then os.exit(1) end

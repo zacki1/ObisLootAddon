@@ -30,10 +30,12 @@ function ObisLootAddon:FindItemInBags(itemLink)
     return nil, nil
 end
 
----Check if a player is in trade range by name
+---Check if a player is in trade range by name.
+---Always false in combat: CheckInteractDistance is protected there.
 ---@param playerName string
 ---@return boolean
 function ObisLootAddon:IsInTradeRange(playerName)
+    if InCombatLockdown() then return false end
     local unit = GetUnitTokenByName(playerName)
     if not unit then return false end
     return CheckInteractDistance(unit, 2) and true or false
@@ -69,6 +71,11 @@ end
 function ObisLootAddon:StartTrade(winnerName, itemLink)
     if not self:IsManager() then
         self:Print("Nur Manager können Trades starten.")
+        return
+    end
+
+    if InCombatLockdown() then
+        self:Print("Handeln ist im Kampf nicht möglich.")
         return
     end
 
