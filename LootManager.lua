@@ -138,6 +138,7 @@ function ObisLootAddon:StartLootRoll(itemLink)
         local itemData = self.currentId.items[itemLink]
         itemData.count = #itemData.gewinner + count
         itemData.rolls = {}
+        if itemData.isToken == nil then itemData.isToken = self.lootPool[itemLink].isToken or false end
         itemData.rerollCandidates = itemData.drawCandidates or itemData.rerollCandidates
         itemData.drawCandidates = nil
     end

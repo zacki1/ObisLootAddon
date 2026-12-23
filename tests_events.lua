@@ -218,6 +218,17 @@ test("returning to a drawn multi-drop rolls only for the open copy", function()
     eq(A.currentId.items[item].gewinner[2].player.name, "Xara")
 end)
 
+test("token wins are counted separately for boss drops", function()
+    ObisLootCharDB.tokenHandling = true
+    drop(link(1))
+    A:StartLootRoll(link(1)); roll("Xara", 90); A:StopCurrentRoll()
+    world.isToken = true
+    drop(link(2))
+    eq(A.currentId.items[link(2)].isToken, true)
+    A:StartLootRoll(link(2)); roll("Xara", 90); roll("Ymir", 5); A:StopCurrentRoll()
+    eq(A.currentId.items[link(2)].gewinner[1].player.name, "Xara")
+end)
+
 -- ===================== Sync =====================
 print("\n=== Sync ===")
 

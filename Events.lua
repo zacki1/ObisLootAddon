@@ -206,6 +206,7 @@ function ObisLootAddon:START_LOOT_ROLL(_, rollID)
             rolls = {},
             bossName = self.lastBossName,
             difficulty = difficultyIndex,
+            isToken = (self:IsSetItem(itemLink)),
             variants = { variant },
         }
         self:AppendDropOrder(key)
