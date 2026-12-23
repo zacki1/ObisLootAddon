@@ -81,7 +81,7 @@ end
 
 A.Core = dofile("Core.lua")
 assert(loadfile("player.lua"))("ObisLootAddon", {})
-for _, file in ipairs({ "Events.lua", "TradeAssistant.lua", "Sync.lua", "LootManager.lua" }) do dofile(file) end
+for _, file in ipairs({ "Events.lua", "TradeAssistant.lua", "Sync.lua", "LootManager.lua", "DebugMode.lua" }) do dofile(file) end
 local noop = function() end
 A.UpdateBossPanel, A.UpdateLootPopup, A.UpdateRollDisplay, A.ResetPanelDismissed = noop, noop, noop, noop
 A.InspectRaidForToken = noop
@@ -438,6 +438,18 @@ test("loot prompts appear only inside a raid instance", function()
     world.instanceType = "none"
     A:ZONE_CHANGED_NEW_AREA()
     eq(world.popup, nil)
+end)
+
+-- ===================== Debug mode =====================
+print("\n=== Debug mode ===")
+
+test("simulated loot is listed in the panel data", function()
+    A:DebugSimulateLoot()
+    eq(next(A.lootPool) ~= nil, true, "loot pool filled")
+    for itemLink in pairs(A.lootPool) do
+        eq(A.currentId.items[itemLink] ~= nil, true, "item registered")
+    end
+    eq(#A.currentId.dropOrder >= 2, true, "drop order filled")
 end)
 
 -- ===================== SUMMARY =====================

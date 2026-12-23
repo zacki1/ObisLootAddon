@@ -1,4 +1,4 @@
-## Interface: 120000
+## Interface: 120105, 120107
 ## Title: ObisLootAddon
 ## Notes: Für mehr Überblick beim Loot verteilen
 ## Author: zacki
@@ -17,7 +17,7 @@ libs/Ace3/AceConsole-3.0/AceConsole-3.0.lua
 libs/Ace3/AceSerializer-3.0/AceSerializer-3.0.lua
 libs/Ace3/AceComm-3.0/ChatThrottleLib.lua
 libs/Ace3/AceComm-3.0/AceComm-3.0.lua
-libs/Ace3/AceGUI-3.0/AceGUI-3.0.lua
+libs/Ace3/AceGUI-3.0/AceGUI-3.0.xml
 libs/LibDBIcon-1.0/embeds.xml
 
 # Addon core (load order matters)

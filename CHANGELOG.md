@@ -16,7 +16,9 @@
 - **Minimap button** - Position is saved
 - **Prompts** - Loot master and auto-pass prompts appear only inside raid instances
 - **Combat** - The trade range check no longer calls a protected function in combat
+- **Standalone use** - The addon loads its own AceGUI widgets. Before, its windows only opened if another addon provided them
 - **Roster window** - No longer fails on WoW 12.1
+- **/ola debug loot** - Simulated items are shown in the panel again
 
 ### Changed
 - **Libraries** - Updated Ace3 to r1403 and LibDBIcon to v12.1.2

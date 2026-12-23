@@ -63,6 +63,9 @@ function ObisLootAddon:DebugSimulateLoot()
             count = 1,
             preSelections = {},
         }
+        -- The panel lists currentId.items, so register the drop like START_LOOT_ROLL does
+        self.currentId.items[itemLink] = { count = 1, gewinner = {}, rolls = {}, bossName = "Debug-Boss" }
+        self:AppendDropOrder(itemLink)
 
         -- Give each dummy player a random pre-selection
         for _, player in ipairs(DUMMY_PLAYERS) do
