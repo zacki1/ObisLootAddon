@@ -29,6 +29,7 @@ Events.lua
 TradeAssistant.lua
 Sync.lua
 LootManager.lua
+GearInspector.lua
 TokenManager.lua
 DebugMode.lua
 

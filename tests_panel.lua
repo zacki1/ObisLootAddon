@@ -47,6 +47,9 @@ GetPlayerInfoByGUID=function(g) if g==UNKNOWN then return nil end return "x","MA
 ObisLootAddonDB={MainRoster={}}; ObisLootCharDB={History={},Ids={}}
 A={Interface={},Player={},lootPool={},rerollArchive={},currentId={id=0,raidId="W",items={},roster={},dropOrder={}}}
 ObisLootAddon=A; A.IsManager=function() return MANAGER end; A.IsTraded=function()end; A.IsInTradeRange=function()end; A.SaveId=function()end
+A.GetCandidates=function() return CANDIDATES or {} end
+A.GetReminderNames=function() return REMIND or {} end
+A.IsRolling=function(self) local d=self.currentItem and self.currentId.items[self.currentItem]; return self.currentItem~=nil and not (d and d.drawCandidates) end
 A.Core=dofile("Core.lua"); loadfile("player.lua")("x",{}) ; dofile("UIHelpers.lua"); dofile("BossLootPanel.lua")
 function A:GetMemberListOfCurrentId()
   local list,order={}, {}
@@ -164,6 +167,39 @@ test("a pre-selection only refreshes its own row", function()
     A.RebuildBossPanel = original
     A.lootPool[link], item.gewinner = nil, winners
     rebuild()
+end)
+
+test("a running roll names who is missing and blocks other rolls", function()
+    MANAGER = true
+    local rolling, other = A.currentId.dropOrder[1], A.currentId.dropOrder[2]
+    local winners, rolls = A.currentId.items[rolling].gewinner, A.currentId.items[rolling].rolls
+    A.currentId.items[rolling].gewinner, A.currentId.items[rolling].rolls = {}, {}
+    A.lootPool[other] = { rollIDs = {}, count = 1, preSelections = {} }
+    A.currentItem = rolling
+    CANDIDATES, REMIND = { { guid = g(1) }, { guid = g(2), unknown = true } }, { "x" }
+    local texts, disabled = {}, {}
+    local function walk(widget)
+        for _, child in ipairs(widget.children or {}) do
+            local region = child.type == "Button" and child.text or child.type == "Label" and child.label
+            local text = region and region:GetText()
+            if type(text) == "string" then texts[#texts + 1] = text; disabled[text] = child.disabled end
+            walk(child)
+        end
+    end
+    local AceGUI = LibStub("AceGUI-3.0")
+    local create, root = AceGUI.Create, nil
+    AceGUI.Create = function(self, kind) local w = create(self, kind); if kind == "ScrollFrame" and not root then root = w end; return w end
+    rebuild()
+    AceGUI.Create = create
+    walk(root)
+    local all = table.concat(texts, "~")
+    A.currentItem, A.lootPool[other], CANDIDATES, REMIND = nil, nil, nil, nil
+    A.currentId.items[rolling].gewinner, A.currentId.items[rolling].rolls = winners, rolls
+    rebuild()
+    assert(all:find("0 von 2 möglichen gewürfelt", 1, true), all)
+    assert(all:find("Im Chat erinnern", 1, true), "reminder")
+    assert(all:find("2 möglich", 1, true), "count in the pending row")
+    assert(disabled["Roll"] == true, "other rolls are blocked")
 end)
 
 test("reopening the panel adds no hooks or frames", function()

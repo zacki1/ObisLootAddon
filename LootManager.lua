@@ -73,6 +73,8 @@ function ObisLootAddon:AddToLootPool(itemLink, rollID)
         table.insert(self.lootPool[itemLink].rollIDs, rollID)
         self.lootPool[itemLink].count = self.lootPool[itemLink].count + 1
     end
+    -- The loot master sees who could use the item
+    if self:IsManager() then self:InspectRaid() end
     -- Show/update popup
     self:UpdateLootPopup()
 end
@@ -116,12 +118,29 @@ function ObisLootAddon:ExecuteAutoRoll(itemLink)
     end
 end
 
+---Whether a roll is running. A draw that waits for its reroll does not count.
+---@return boolean
+function ObisLootAddon:IsRolling()
+    if not self.currentItem then return false end
+    local itemData = self.currentId.items[self.currentItem]
+    return not (itemData and itemData.drawCandidates)
+end
+
+---Rolls in chat do not name the item, so only one roll can run at a time.
+---@return boolean canStart prints a hint if not
+function ObisLootAddon:CanStartRoll()
+    if not self:IsRolling() then return true end
+    self:Print("Es läuft noch ein Roll für " .. self.currentItem .. ". Bitte erst beenden.")
+    return false
+end
+
 ---Start a roll for an item from the loot pool.
 ---Manager-only: broadcasts ROLL_START, posts in raid chat, triggers auto-roll.
 ---@param itemLink string
 function ObisLootAddon:StartLootRoll(itemLink)
     if not self:IsManager() then return end
     if not self.lootPool[itemLink] then return end
+    if not self:CanStartRoll() then return end
 
     -- Entries created by an early PRE_ROLL message have no count yet
     local count = math.max(1, self.lootPool[itemLink].count)

@@ -117,3 +117,7 @@
 ---@field winnerGuid string     -- winner's GUID (for MarkAsTraded)
 ---@field winner roll           -- winner entry (for MarkAsTraded)
 ---@field placed boolean?       -- true once the item is in the trade window
+
+---@class candidate
+---@field guid string
+---@field unknown boolean? Gear not inspected yet

@@ -872,15 +872,43 @@ end)
 -- ===================== PANEL DATA =====================
 print("\n=== Panel data ===")
 
-test("pre-selections are counted and missing players listed", function()
-    local roster = { a = {}, b = {}, c = {}, d = {} }
-    local counts, answered, total, missing =
-        Core.CountPreSelections({ a = "mainspec", b = "pass", x = "mainspec" }, roster)
+test("pre-selections are counted", function()
+    local counts = Core.CountPreSelections({ a = "mainspec", b = "pass", x = "mainspec" })
     assertEqual(counts.mainspec, 2)
     assertEqual(counts.pass, 1)
-    assertEqual(answered, 2)  -- x is not in the raid
-    assertEqual(total, 4)
-    assertEqual(table.concat(missing, ","), "c,d")
+    assertEqual(counts.offspec, 0)
+end)
+
+test("possible upgrade: higher level or higher track is enough", function()
+    local drop = { level = 700, maxLevel = 720 }
+    local function possible(...) return Core.IsPossibleUpgrade(drop, { ... }) end
+    assertTrue(possible({ level = 690, maxLevel = 730 }))   -- higher level, lower track
+    assertTrue(possible({ level = 710, maxLevel = 715 }))   -- lower level, higher track
+    assertTrue(possible({ level = 700, maxLevel = 720 }))   -- equal
+    assertFalse(possible({ level = 700, maxLevel = 730 }))
+    assertFalse(possible({ level = 710, maxLevel = 720 }))
+    assertFalse(possible({ level = 710, maxLevel = 730 }))
+    assertTrue(possible())                                  -- empty slot
+    assertTrue(possible({ level = 710, maxLevel = 730 }, { level = 690, maxLevel = 710 }))  -- weaker ring
+end)
+
+test("candidates: a choice in the addon beats the estimate", function()
+    local members = { a = "MAGE", b = "MAGE", c = "ROGUE", d = "MAGE" }
+    local candidates = Core.FindCandidates(members, { b = "pass", c = "transmog", gone = "mainspec" },
+        function(guid, class) return class == "MAGE", guid == "d" end)
+    assertEqual(#candidates, 3)
+    assertEqual(candidates[1].guid .. candidates[2].guid .. candidates[3].guid, "acd")
+    assertTrue(candidates[3].unknown)
+    local waiting = Core.FindWaiting(candidates, { { player = { guid = "a" } } })
+    assertEqual(#waiting, 2)
+end)
+
+test("names are split into chat messages", function()
+    local messages = Core.PackNames({ "Anna", "Bob", "Cleo" }, 9)
+    assertEqual(#messages, 2)
+    assertEqual(messages[1], "Anna, Bob")
+    assertEqual(messages[2], "Cleo")
+    assertEqual(#Core.PackNames({}, 9), 0)
 end)
 
 test("open loot comes first, then the newest boss", function()

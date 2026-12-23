@@ -152,22 +152,96 @@ function Core.IsManager(raidRank)
     return raidRank >= 1
 end
 
----Count pre-selections and find raid members who have not chosen yet.
+---Count pre-selections.
 ---@param preSelections table<string, string> guid -> selection
----@param roster table<string, player> guid -> player
----@return table<string, integer> counts, integer answered, integer total, string[] missing guids
-function Core.CountPreSelections(preSelections, roster)
+---@return table<string, integer> counts
+function Core.CountPreSelections(preSelections)
     local counts = { mainspec = 0, offspec = 0, transmog = 0, pass = 0 }
     for _, selection in pairs(preSelections) do
         if counts[selection] then counts[selection] = counts[selection] + 1 end
     end
-    local answered, total, missing = 0, 0, {}
-    for guid in pairs(roster) do
-        total = total + 1
-        if preSelections[guid] then answered = answered + 1 else table.insert(missing, guid) end
+    return counts
+end
+
+Core.CLASS_IDS = {
+    WARRIOR = 1, PALADIN = 2, HUNTER = 3, ROGUE = 4, PRIEST = 5, DEATHKNIGHT = 6, SHAMAN = 7,
+    MAGE = 8, WARLOCK = 9, MONK = 10, DRUID = 11, DEMONHUNTER = 12, EVOKER = 13,
+}
+
+---Inventory slots an item can go into
+Core.EQUIP_SLOTS = {
+    INVTYPE_HEAD = { 1 }, INVTYPE_NECK = { 2 }, INVTYPE_SHOULDER = { 3 }, INVTYPE_CLOAK = { 15 },
+    INVTYPE_CHEST = { 5 }, INVTYPE_ROBE = { 5 }, INVTYPE_WAIST = { 6 }, INVTYPE_LEGS = { 7 },
+    INVTYPE_FEET = { 8 }, INVTYPE_WRIST = { 9 }, INVTYPE_HAND = { 10 },
+    INVTYPE_FINGER = { 11, 12 }, INVTYPE_TRINKET = { 13, 14 },
+    INVTYPE_WEAPON = { 16, 17 }, INVTYPE_2HWEAPON = { 16 }, INVTYPE_WEAPONMAINHAND = { 16 },
+    INVTYPE_RANGED = { 16 }, INVTYPE_RANGEDRIGHT = { 16 },
+    INVTYPE_WEAPONOFFHAND = { 17 }, INVTYPE_SHIELD = { 17 }, INVTYPE_HOLDABLE = { 17 },
+}
+
+---Whether a drop could replace one of the worn items. A higher item level or a
+---higher upgrade track is enough, and an equal item counts too.
+---@param drop {level: integer, maxLevel: integer}
+---@param worn {level: integer, maxLevel: integer}[] items in the matching slots
+---@return boolean
+function Core.IsPossibleUpgrade(drop, worn)
+    for _, item in ipairs(worn) do
+        if drop.level > item.level or drop.maxLevel > item.maxLevel
+            or (drop.level == item.level and drop.maxLevel == item.maxLevel) then
+            return true
+        end
     end
-    table.sort(missing)
-    return counts, answered, total, missing
+    return #worn == 0
+end
+
+---Players who could want an item. A choice made in the addon beats the estimate.
+---@param members table<string, string> guid -> class
+---@param preSelections table<string, string> guid -> selection
+---@param isPossible fun(guid: string, class: string): boolean, boolean? possible, gear unknown
+---@return candidate[]
+function Core.FindCandidates(members, preSelections, isPossible)
+    local candidates = {}
+    for guid, class in pairs(members) do
+        local selection = preSelections[guid]
+        if selection then
+            if selection ~= "pass" then table.insert(candidates, { guid = guid }) end
+        else
+            local possible, unknown = isPossible(guid, class)
+            if possible then table.insert(candidates, { guid = guid, unknown = unknown }) end
+        end
+    end
+    table.sort(candidates, function(a, b) return a.guid < b.guid end)
+    return candidates
+end
+
+---Candidates who have not rolled yet.
+---@param candidates candidate[]
+---@param rolls roll[]
+---@return candidate[]
+function Core.FindWaiting(candidates, rolls)
+    local waiting = {}
+    for _, candidate in ipairs(candidates) do
+        if not Core.HasAlreadyRolled(candidate.guid, rolls) then table.insert(waiting, candidate) end
+    end
+    return waiting
+end
+
+---Pack names into as few chat messages as possible.
+---@param names string[]
+---@param maxLength integer bytes per message
+---@return string[]
+function Core.PackNames(names, maxLength)
+    local messages, current = {}, nil
+    for _, name in ipairs(names) do
+        if current and #current + 2 + #name <= maxLength then
+            current = current .. ", " .. name
+        else
+            if current then table.insert(messages, current) end
+            current = name
+        end
+    end
+    if current then table.insert(messages, current) end
+    return messages
 end
 
 ---Display order of bosses: open loot first, then the newest boss first.

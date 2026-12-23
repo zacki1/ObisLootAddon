@@ -29,6 +29,10 @@ end
 ---Stop the current roll: determine winners, save, clean up state.
 ---On a draw, keeps the item active so `/ola reroll` can be used.
 function ObisLootAddon:StopCurrentRoll()
+    if not self.currentItem or not self.currentId.items[self.currentItem] then
+        self:Print("Es läuft kein Roll.")
+        return
+    end
     local status = self:ErgebnisseAusgeben()
     self:SaveId()
     if status == "draw" then
@@ -40,6 +44,47 @@ function ObisLootAddon:StopCurrentRoll()
     local stoppedItem = self.currentItem
     self.currentItem = nil
     self:RemoveFromLootPool(stoppedItem)
+end
+
+local CHAT_LIMIT = 255
+local REMINDER_COOLDOWN = 10
+local lastReminder = -REMINDER_COOLDOWN
+
+---Raid members who could use the rolled item and have not rolled yet. Players
+---whose gear is not inspected yet are left out, they may not need it at all.
+---@return string[] names
+function ObisLootAddon:GetReminderNames()
+    local itemData = self.currentId.items[self.currentItem]
+    local names = {}
+    if not itemData then return names end
+    for _, candidate in ipairs(Core.FindWaiting(self:GetCandidates(self.currentItem), itemData.rolls)) do
+        local player = not candidate.unknown and self:GetPlayer(candidate.guid)
+        if player then table.insert(names, player.name) end
+    end
+    return names
+end
+
+---Name the players in raid chat who have not rolled and could upgrade.
+function ObisLootAddon:RemindCandidates()
+    if not self:IsManager() or not self:IsRolling() then return end
+    local names = self:GetReminderNames()
+    if #names == 0 then return end
+    if GetTime() - lastReminder < REMINDER_COOLDOWN then
+        self:Print("Die letzte Erinnerung ist erst ein paar Sekunden her.")
+        return
+    end
+    lastReminder = GetTime()
+    -- One message if it fits, item links alone can take most of the limit
+    local text = "Mögliches Upgrade " .. self.currentItem .. ": "
+    local messages = Core.PackNames(names, CHAT_LIMIT)
+    if #messages == 1 and #text + #messages[1] <= CHAT_LIMIT then
+        messages[1] = text .. messages[1]
+    else
+        table.insert(messages, 1, text)
+    end
+    for _, message in ipairs(messages) do
+        SendChatMessage(message, "RAID")
+    end
 end
 
 ---Parse a roll system message and resolve the player
@@ -516,6 +561,39 @@ function ObisLootAddon:PrintListInChat(item)
     end
 end
 
+---Delete all loot of the current week
+local function ResetWeek()
+    ClearLootState()
+    table.wipe(ObisLootCharDB.Ids)
+    ObisLootAddon.currentId = {
+        id = 0,
+        raidId = ObisLootAddon.currentId.raidId,
+        items = {},
+        rerollArchive = {},
+        roster = {},
+        dropOrder = {},
+    }
+    -- Also replaces this week in History, otherwise it would be restored from there
+    ObisLootAddon:SaveId()
+    ObisLootAddon:GROUP_ROSTER_UPDATE()
+    ObisLootAddon:UpdateBossPanel()
+end
+
+local function ShowResetPrompt()
+    StaticPopupDialogs["OBISLOOT_RESET_PROMPT"] = {
+        text = "ObisLootAddon: Den gesamten Loot dieser Woche löschen?\nDas kann nicht rückgängig gemacht werden.",
+        button1 = "Löschen",
+        button2 = "Abbrechen",
+        OnAccept = ResetWeek,
+        timeout = 0,
+        whileDead = true,
+        hideOnEscape = true,
+        showAlert = true,
+        preferredIndex = 3,
+    }
+    StaticPopup_Show("OBISLOOT_RESET_PROMPT")
+end
+
 -- Slash commands (/ola)
 local function Commands(msg)
     local cmd, item, count = ObisLootAddon:GetArgs(msg, 3)
@@ -528,6 +606,7 @@ local function Commands(msg)
     end
 
     if cmd == "post" and item then
+        if not ObisLootAddon:CanStartRoll() then return end
         count = tonumber(count) or 1
         ObisLootAddon.lastBossName = nil  -- manual posts have no boss
         -- Add to loot pool if not already there (e.g. manual /ola post outside boss loot)
@@ -542,6 +621,7 @@ local function Commands(msg)
                 tokenInfo = {},
             }
         end
+        ObisLootAddon:InspectRaid()
         ObisLootAddon:StartLootRoll(item)
 
     elseif cmd == "stop" then
@@ -551,20 +631,7 @@ local function Commands(msg)
         ObisLootAddon:StartReroll()
 
     elseif cmd == "reset" then
-        ClearLootState()
-        table.wipe(ObisLootCharDB.Ids)
-        ObisLootAddon.currentId = {
-            id = 0,
-            raidId = ObisLootAddon.currentId.raidId,
-            items = {},
-            rerollArchive = {},
-            roster = {},
-            dropOrder = {},
-        }
-        -- Also replaces this week in History, otherwise it would be restored from there
-        ObisLootAddon:SaveId()
-        ObisLootAddon:GROUP_ROSTER_UPDATE()
-        ObisLootAddon:UpdateBossPanel()
+        ShowResetPrompt()
 
     elseif cmd == "dump" then
         DevTools_Dump(ObisLootAddon.currentId)

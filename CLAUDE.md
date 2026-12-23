@@ -35,7 +35,8 @@ The most important architectural rule: **Core.lua contains only pure logic with 
 - **Events.lua** — WoW event handlers and `/ola` slash commands. Bridges WoW events to LootManager/Core.
 - **LootManager.lua** — Loot detection state machine: loot pool, pre-selections, auto-roll execution.
 - **Sync.lua** — AceComm (prefix `"ObiLoot"`) serialization/broadcast of winners, pre-rolls, full syncs.
-- **TokenManager.lua** — Set token detection via tooltip scanning; inspects raid members for equipped set pieces.
+- **GearInspector.lua** — Inspect queue for raid members' gear; estimates who could use an item (class, item level, upgrade track).
+- **TokenManager.lua** — Set token detection via tooltip scanning; counts equipped set pieces from the inspected gear.
 - **TradeAssistant.lua** — Trade window automation for handing out won items.
 - **DebugMode.lua** — Simulates boss drops and draws for in-game testing.
 - **gui.lua / liverolls.lua / LootPopup.lua / MainRosterGUI.lua** — AceGUI UI windows.

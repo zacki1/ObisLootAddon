@@ -47,6 +47,32 @@ GetServerTime = function() return 1800000000 end
 C_DateAndTime = { GetSecondsUntilWeeklyReset = function() return 1000 end }
 StaticPopupDialogs = {}
 StaticPopup_Show = function(name) world.popup = name end
+GetTime = function() return world.time end
+local timers = {}
+C_Timer = { After = function(delay, f) table.insert(timers, { delay = delay, f = f }) end }
+---Run the timers that are waiting now, not the ones they start
+local function tick() local due = timers; timers = {}; for _, timer in ipairs(due) do timer.f() end end
+UnitClass = function(unit) return "", world.classes[UnitName(unit)] or "MAGE" end
+UnitLevel = function() return 80 end
+UnitIsVisible = function(unit) return not world.far[UnitName(unit)] end
+CanInspect = function() return true end
+NotifyInspect = function(unit) table.insert(world.inspected, UnitName(unit)) end
+ClearInspectPlayer = function() end
+GetInventoryItemLink = function(unit, slot) return (world.gear[UnitName(unit)] or {})[slot] end
+strtrim = function(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end
+ITEM_CLASSES_ALLOWED = "Klassen: %s"
+LOCALIZED_CLASS_NAMES_MALE = { MAGE = "Magier", HUNTER = "Jäger", DEMONHUNTER = "Dämonenjäger" }
+LOCALIZED_CLASS_NAMES_FEMALE = {}
+C_TooltipInfo = { GetHyperlink = function(l) return { lines = { { leftText = world.tooltip[l] } } } end }
+GetItemInfo = function() end
+IsEquippableItem = function() return true end
+---Items are named "level/maxLevel" for the inspect tests
+C_Item = {
+    GetDetailedItemLevelInfo = function(l) return tonumber(l:match("(%d+)/")) end,
+    GetItemUpgradeInfo = function(l) return { maxItemLevel = tonumber(l:match("/(%d+)")) or 0 } end,
+    GetItemInfoInstant = function(l) return 1, "", "", l:find("Kopf") and "INVTYPE_HEAD" or "" end,
+    DoesItemContainSpec = function(l, classId) return l:find("Kopf") ~= nil and classId == 8 end,
+}
 InCombatLockdown = function() return world.combat end
 CheckInteractDistance = function()
     if world.combat then error("ADDON_ACTION_BLOCKED") end
@@ -81,11 +107,11 @@ end
 
 A.Core = dofile("Core.lua")
 assert(loadfile("player.lua"))("ObisLootAddon", {})
-for _, file in ipairs({ "Events.lua", "TradeAssistant.lua", "Sync.lua", "LootManager.lua", "DebugMode.lua" }) do dofile(file) end
+for _, file in ipairs({ "Events.lua", "TradeAssistant.lua", "Sync.lua", "LootManager.lua", "GearInspector.lua", "TokenManager.lua", "DebugMode.lua" }) do dofile(file) end
 local noop = function() end
 A.UpdateBossPanel, A.UpdateLootPopup, A.UpdateRollDisplay, A.ResetPanelDismissed = noop, noop, noop, noop
 A.HidePanelForFight, A.RestorePanelAfterFight, A.UpdatePreSelection = noop, noop, noop
-A.InspectRaidForToken = noop
+A.RefreshCandidates = noop
 function A:IsSetItem() return world.isToken, world.isToken and "Set" or nil end
 
 -- ===================== Test framework =====================
@@ -101,6 +127,7 @@ local function reset()
             Ymir = "Player-1-0000000C", ["Zäcki"] = "Player-1-0000000D",
         },
         uncached = {}, bag = {}, tradeSlots = {},
+        time = 1000, classes = {}, far = {}, inspected = {}, gear = {}, tooltip = {},
     }
     ObisLootAddonDB = { MainRoster = {} }
     ObisLootCharDB = { isLootMaster = false, tokenHandling = false, autoPass = false, Ids = {}, History = {} }
@@ -168,7 +195,7 @@ test("a new roll after an open draw is not restricted", function()
     drop(link(1)); drop(link(2))
     A:StartLootRoll(link(1))
     roll("Xara", 90); roll("Ymir", 90)
-    A:StopCurrentRoll(); A:StartReroll()
+    A:StopCurrentRoll()
     A:StartLootRoll(link(2))
     roll("Zäcki", 10)
     eq(#A.currentId.items[link(2)].rolls, 1)
@@ -422,6 +449,84 @@ test("normal members can still send their own pre-roll", function()
     eq(A.lootPool[link(1)].preSelections[world.guids.Xara], "mainspec")
 end)
 
+-- ===================== Candidates =====================
+print("\n=== Candidates ===")
+
+---Answer inspects until nobody is left
+local function inspectAll()
+    for _ = 1, 20 do
+        tick()
+        local name = table.remove(world.inspected)
+        if name then A:INSPECT_READY(nil, world.guids[name]) end
+    end
+end
+local function names(candidates)
+    local list = {}
+    for i, c in ipairs(candidates) do list[i] = UnitName("player") and A:GetPlayer(c.guid).name .. (c.unknown and "?" or "") end
+    return table.concat(list, ",")
+end
+
+test("a running roll cannot be replaced by another one", function()
+    drop(link(1)); drop(link(2))
+    A:StartLootRoll(link(1)); roll("Xara", 90)
+    A:StartLootRoll(link(2))
+    eq(A.currentItem, link(1))
+    A:StopCurrentRoll()
+    eq(#A.currentId.items[link(1)].gewinner, 1)
+    A:StartLootRoll(link(2))
+    eq(A.currentItem, link(2))
+end)
+
+test("stopping without a roll does nothing", function()
+    slash("stop")
+    eq(#chat, 0)
+end)
+
+test("candidates need the right class and no better item", function()
+    -- fresh guids: the inspector remembers players for ten minutes
+    world.guids = { Me = "Player-1-0000000A", Xara = "Player-2-B", Ymir = "Player-2-C", ["Zäcki"] = "Player-2-D" }
+    world.classes = { ["Zäcki"] = "ROGUE" }
+    world.gear = { Me = { "Kopf 710/730" }, Xara = { "Kopf 690/730" }, Ymir = { "Kopf 710/730" } }
+    ObisLootCharDB.isLootMaster = true
+    drop("Kopf 700/720")
+    eq(names(A:GetCandidates("Kopf 700/720")), "Xara?,Ymir?", "before the inspect")
+    inspectAll()
+    eq(names(A:GetCandidates("Kopf 700/720")), "Xara")
+
+    A:StartLootRoll("Kopf 700/720")
+    chat = {}
+    A:RemindCandidates()
+    eq(#chat, 1); eq(chat[1], "Mögliches Upgrade Kopf 700/720: Xara")
+    A:RemindCandidates()
+    eq(#chat, 1, "not twice in a row")
+    world.time = world.time + 20
+    roll("Xara", 5)
+    A:RemindCandidates()
+    eq(#chat, 1, "everybody rolled")
+end)
+
+test("players out of range or without an answer do not block the others", function()
+    world.guids = { Me = "Player-1-0000000A", Xara = "Player-3-B", Ymir = "Player-3-C", ["Zäcki"] = "Player-3-D" }
+    world.far = { Xara = true }
+    ObisLootCharDB.isLootMaster = true
+    drop("Kopf 700/720")
+    tick()
+    local first = table.remove(world.inspected)
+    tick()  -- timeout
+    local second = table.remove(world.inspected)
+    eq(first ~= nil and second ~= nil and first ~= second, true, tostring(first) .. "/" .. tostring(second))
+    world.far = {}
+    inspectAll()
+    eq(names(A:GetCandidates("Kopf 700/720")), "Me,Xara,Ymir,Zäcki", "empty slots, all inspected")
+end)
+
+test("classes of tokens come from the tooltip", function()
+    world.tooltip["Token"] = "|cffffffffKlassen: Dämonenjäger, Magier|r"
+    eq(A:CanClassUseItem("MAGE", "Token"), true)
+    eq(A:CanClassUseItem("DEMONHUNTER", "Token"), true)
+    eq(A:CanClassUseItem("HUNTER", "Token"), false)
+end)
+
 -- ===================== Reset and prompts =====================
 print("\n=== Reset and prompts ===")
 
@@ -430,6 +535,8 @@ test("reset is not undone by the next roster update", function()
     A:GROUP_ROSTER_UPDATE()
     drop(link(1))
     slash("reset")
+    eq(next(A.currentId.items) ~= nil, true, "asks first")
+    StaticPopupDialogs[world.popup].OnAccept()
     A:GROUP_ROSTER_UPDATE()
     eq(next(A.currentId.items), nil)
     eq(A.currentId.roster[world.guids.Xara] ~= nil, true, "roster refilled")

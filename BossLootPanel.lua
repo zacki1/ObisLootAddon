@@ -198,7 +198,21 @@ end
 -- Build expanded detail text (who selected what)
 -- ============================================================================
 
-local function BuildDetailText(preSelections, missing)
+---@param candidates candidate[]
+---@return string names, boolean hasUnknown some of them are not inspected yet
+local function CandidateNames(candidates)
+    local names, hasUnknown = {}, false
+    for _, candidate in ipairs(candidates) do
+        local player = ObisLootAddon:GetPlayer(candidate.guid)
+        if player then
+            hasUnknown = hasUnknown or candidate.unknown or false
+            table.insert(names, player:GetColoredName() .. (candidate.unknown and UI.Colorize("?", UI.Colors.TextDim) or ""))
+        end
+    end
+    return table.concat(names, ", "), hasUnknown
+end
+
+local function BuildDetailText(preSelections, candidates)
     local groups = { mainspec = {}, offspec = {}, transmog = {}, pass = {} }
     for guid, sel in pairs(preSelections) do
         if groups[sel] then
@@ -222,13 +236,17 @@ local function BuildDetailText(preSelections, missing)
     if #groups.pass > 0 then
         table.insert(lines, "  " .. UI.Colorize("Pass: ", UI.Colors.Pass) .. table.concat(groups.pass, ", "))
     end
-    if #missing > 0 then
-        local names = {}
-        for _, guid in ipairs(missing) do
-            local player = ObisLootAddon:GetPlayer(guid)
-            if player then table.insert(names, player:GetColoredName()) end
+    -- Who has not chosen but could use the item. They may still roll in chat.
+    local undecided = {}
+    for _, candidate in ipairs(candidates) do
+        if not preSelections[candidate.guid] then table.insert(undecided, candidate) end
+    end
+    if #undecided > 0 then
+        local names, hasUnknown = CandidateNames(undecided)
+        table.insert(lines, "  " .. UI.Colorize("Auch möglich: ", UI.Colors.Rolling) .. names)
+        if hasUnknown then
+            table.insert(lines, "  " .. UI.Colorize("? = Ausrüstung noch nicht geprüft", UI.Colors.TextDim))
         end
-        table.insert(lines, "  " .. UI.Colorize("Fehlt: ", UI.Colors.Rolling) .. table.concat(names, ", "))
     end
     return table.concat(lines, "\n")
 end
@@ -247,7 +265,7 @@ local function CreatePreSelectionRow(itemLink, poolEntry)
     local tokenTag = poolEntry.isToken and " |cffffff00[Set]|r" or ""
 
     -- Item label
-    AddItemLabel(group, itemLink, isManager and 0.30 or 0.39, countText .. tokenTag)
+    AddItemLabel(group, itemLink, isManager and 0.26 or 0.49, countText .. tokenTag)
 
     -- Selection buttons
     local eligible = true
@@ -270,23 +288,26 @@ local function CreatePreSelectionRow(itemLink, poolEntry)
         buttons[i] = btn
     end
 
-    -- How many raid members have chosen
-    local summary = CreateWidget("Label") --[[@as AceGUILabel]]
-    summary:SetRelativeWidth(0.10)
-    summary:SetJustifyH("CENTER")
-    group:AddChild(summary)
+    -- How many raid members could use the item (manager)
+    local summary
+    if isManager then
+        summary = CreateWidget("Label") --[[@as AceGUILabel]]
+        summary:SetRelativeWidth(0.14)
+        summary:SetJustifyH("CENTER")
+        group:AddChild(summary)
+    end
 
-    local missing
+    local candidates = {}
     local function updateSelections()
-        local counts, answered, total
-        counts, answered, total, missing =
-            Core.CountPreSelections(poolEntry.preSelections, ObisLootAddon.currentId.roster)
+        local counts = Core.CountPreSelections(poolEntry.preSelections)
         local currentSelection = poolEntry.preSelections[UnitGUID("player")]
         for i, selection in ipairs(SELECTIONS) do
             UpdateSelectionButton(buttons[i], selection, counts[selection.key], currentSelection)
         end
-        summary:SetText(UI.Colorize(answered .. "/" .. total,
-            answered >= total and UI.Colors.Traded or UI.Colors.Text))
+        if summary then
+            candidates = ObisLootAddon:GetCandidates(itemLink)
+            summary:SetText(#candidates .. " möglich")
+        end
     end
     updateSelections()
 
@@ -295,7 +316,9 @@ local function CreatePreSelectionRow(itemLink, poolEntry)
         local rollBtn = CreateWidget("Button") --[[@as AceGUIButton]]
         rollBtn:SetRelativeWidth(0.09)
         UI.CompactButton(rollBtn)
-        rollBtn:SetText(UI.Colorize("Roll", UI.Colors.Traded))
+        local isRolling = ObisLootAddon:IsRolling()
+        rollBtn:SetDisabled(isRolling)
+        rollBtn:SetText(isRolling and "Roll" or UI.Colorize("Roll", UI.Colors.Traded))
         rollBtn:SetCallback("OnClick", function()
             ObisLootAddon:StartLootRoll(itemLink)
         end)
@@ -309,7 +332,7 @@ local function CreatePreSelectionRow(itemLink, poolEntry)
 
     local function fillPreSelectionDetail()
         detailGroup:ReleaseChildren()
-        local detailText = BuildDetailText(poolEntry.preSelections, missing)
+        local detailText = BuildDetailText(poolEntry.preSelections, candidates)
         if detailText ~= "" then
             local detail = CreateWidget("Label") --[[@as AceGUILabel]]
             detail:SetFullWidth(true)
@@ -399,25 +422,34 @@ local function CreateRollingRow(itemLink, itemData)
     end
     group:AddChild(statusLabel)
 
+    local rolls = itemData.rolls or {}
+    table.sort(rolls, Core.SortRolls)
+
+    -- Progress: only the loot master knows who could use the item
+    local progressLabel = CreateWidget("Label") --[[@as AceGUILabel]]
+    progressLabel:SetFullWidth(true)
+    local allRolled = false
+    if ObisLootAddon:IsManager() and not itemData.drawCandidates then
+        local candidates = ObisLootAddon:GetCandidates(itemLink)
+        local waiting = Core.FindWaiting(candidates, rolls)
+        local rolledCount = #candidates - #waiting
+        local text = rolledCount .. " von " .. #candidates .. " möglichen gewürfelt"
+        if #rolls > rolledCount then text = text .. " · " .. (#rolls - rolledCount) .. " weitere" end
+        text = UI.Colorize(text, UI.Colors.TextDim)
+        if #waiting > 0 then
+            text = text .. "\n" .. UI.Colorize("Noch nicht: ", UI.Colors.Rolling) .. (CandidateNames(waiting))
+        end
+        progressLabel:SetText(text)
+        allRolled = #rolls > 0 and #waiting == 0
+    else
+        progressLabel:SetText(UI.Colorize(#rolls .. " gewürfelt", UI.Colors.TextDim))
+    end
+    group:AddChild(progressLabel)
+
     -- Scrollable rolls area
     local rollScroll = CreateWidget("ScrollFrame") --[[@as AceGUIScrollFrame]]
     rollScroll:SetLayout("List")
     rollScroll:SetFullWidth(true)
-
-    local rolls = itemData.rolls or {}
-    table.sort(rolls, Core.SortRolls)
-
-    -- Count pending
-    local rosterCount = 0
-    for _ in pairs(ObisLootAddon.currentId.roster) do rosterCount = rosterCount + 1 end
-    local rolledCount = #rolls
-    local pendingCount = math.max(0, rosterCount - rolledCount)
-
-    -- Header
-    local headerLabel = CreateWidget("Label") --[[@as AceGUILabel]]
-    headerLabel:SetFullWidth(true)
-    headerLabel:SetText(UI.Colorize(rolledCount .. " gewürfelt · " .. pendingCount .. " ausstehend", UI.Colors.TextDim))
-    rollScroll:AddChild(headerLabel)
 
     -- Group by tier
     local tiers = {
@@ -461,7 +493,7 @@ local function CreateRollingRow(itemLink, itemData)
         rollScroll:AddChild(waitLabel)
     end
 
-    -- As high as needed: header, one line per roll and tier
+    -- As high as needed: one line per roll and tier
     rollScroll:SetHeight(math.min(170, 14 * (#rollScroll.children + 1)))
     group:AddChild(rollScroll)
 
@@ -505,8 +537,17 @@ local function CreateRollingRow(itemLink, itemData)
 
     -- Stop button (manager)
     if ObisLootAddon:IsManager() then
+        local canRemind = not itemData.drawCandidates and #ObisLootAddon:GetReminderNames() > 0
+        if canRemind then
+            local remindBtn = CreateWidget("Button") --[[@as AceGUIButton]]
+            remindBtn:SetRelativeWidth(0.40)
+            UI.CompactButton(remindBtn)
+            remindBtn:SetText("Im Chat erinnern")
+            remindBtn:SetCallback("OnClick", function() ObisLootAddon:RemindCandidates() end)
+            group:AddChild(remindBtn)
+        end
         local stopBtn = CreateWidget("Button") --[[@as AceGUIButton]]
-        stopBtn:SetFullWidth(true)
+        stopBtn:SetRelativeWidth(canRemind and 0.59 or 0.99)
         if itemData.drawCandidates then
             stopBtn:SetText(UI.Colorize("Reroll", UI.Colors.Rolling))
             stopBtn:SetCallback("OnClick", function()
@@ -514,6 +555,11 @@ local function CreateRollingRow(itemLink, itemData)
             end)
         else
             stopBtn:SetText("Roll beenden")
+            if allRolled then
+                UI.CompactButton(stopBtn)
+                UI.HighlightButton(stopBtn, UI.Colors.Traded)
+                stopBtn:SetText(UI.Colorize("Alle mit möglichem Upgrade haben gewürfelt: Roll beenden", { r = 1, g = 1, b = 1 }))
+            end
             stopBtn:SetCallback("OnClick", function()
                 ObisLootAddon:StopCurrentRoll()
             end)
@@ -774,7 +820,9 @@ local function CreateUnresolvedRow(itemLink, itemData, isCurrent)
             rollBtn:SetText("Roll starten")
             rollBtn:SetRelativeWidth(0.20)
             UI.CompactButton(rollBtn)
+            rollBtn:SetDisabled(ObisLootAddon:IsRolling())
             rollBtn:SetCallback("OnClick", function()
+                if not ObisLootAddon:CanStartRoll() then return end
                 ObisLootAddon.currentItem = itemLink
                 local data = ObisLootAddon.currentId.items[itemLink]
                 data.rolls = {}
@@ -1241,6 +1289,12 @@ end
 function ObisLootAddon:UpdatePreSelection(itemLink)
     local update = preSelectionRows[itemLink]
     if update then update() else self:UpdateBossPanel() end
+end
+
+---Show new inspect results. Rows with pending items are refreshed in place.
+function ObisLootAddon:RefreshCandidates()
+    for _, update in pairs(preSelectionRows) do update() end
+    if self.currentItem then self:RefreshRollDisplay() end
 end
 
 ---Update an open panel without opening it.
