@@ -17,7 +17,7 @@ local function obj(kind)
   function m:SetText(t) self.t=t end function m:GetText() return self.t end
   function m:SetTexture(t) self.tex=t end function m:GetTexture() return self.tex end
   function m:SetScript(n,f) self.scripts[n]=f end function m:GetScript(n) return self.scripts[n] end
-  function m:HookScript() HOOKS=(HOOKS or 0)+1 end
+  function m:HookScript(n,f) HOOKS=(HOOKS or 0)+1; self.hooked=self.hooked or {}; self.hooked[n]=f end
   function m:Show() self.shown=true end function m:Hide() self.shown=false end
   function m:IsShown() return self.shown end function m:IsVisible() return self.shown end
   function m:GetName() return self.name end function m:GetParent() return self.p or obj("x") end
@@ -153,7 +153,45 @@ test("selected history raid survives a rebuild", function()
     assert(dropdown:GetValue() == "W-2026-01-07", tostring(dropdown:GetValue()))
 end)
 
--- NEXT TESTS
+test("dragging the window size lays out the rows once", function()
+    local AceGUI = LibStub("AceGUI-3.0")
+    local create, createFrame = AceGUI.Create, CreateFrame
+    local mouseDown, watcher, scroll = true, nil, nil
+    IsMouseButtonDown = function() return mouseDown end
+    local window = create(AceGUI, "Frame")
+    window.frame = createFrame("Frame")  -- not hooked yet
+    window:SetLayout("Fill")
+    CreateFrame = function(...) watcher = createFrame(...) return watcher end
+    A.UIHelpers.DeferLayoutOnResize(window)
+    CreateFrame = createFrame
+    scroll = create(AceGUI, "ScrollFrame")
+    window:AddChild(scroll)
+
+    local passes = 0
+    scroll.LayoutFunc = function() passes = passes + 1 end
+    local function frames(n) for _ = 1, n do if watcher.shown then watcher.scripts.OnUpdate(watcher, 0.2) end end end
+    local function resize()
+        window.frame.hooked.OnSizeChanged()
+        scroll:DoLayout()  -- AceGUI does this on every size change
+    end
+
+    for _ = 1, 10 do resize(); frames(1) end
+    frames(5)
+    assert(passes == 0, passes .. " passes while the button is held")
+    mouseDown = false
+    for _ = 1, 10 do resize(); frames(1) end
+    assert(passes == 0, passes .. " passes between slow frames")
+    frames(5)
+    assert(passes == 1, passes .. " passes after dragging")
+    assert(not scroll.LayoutPaused and not window.LayoutPaused, "layout resumed")
+
+    -- Closing during a resize must not touch the released widgets
+    resize()
+    window:SetUserData("olaDeferLayout", nil)
+    frames(5)
+    assert(passes == 1 and not watcher.shown, "stopped after closing")
+end)
+
 
 print(string.format("\n=== Results: %d/%d passed, %d failed ===\n", passed, passed + failed, failed))
 if failed > 0 then os.exit(1) end

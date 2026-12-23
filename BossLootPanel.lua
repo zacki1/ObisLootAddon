@@ -68,8 +68,6 @@ end
 -- Frame creation & lifecycle
 -- ============================================================================
 
-local hookedFrames = {}       -- raw frames that already have our resize hook
-
 local function CreatePanelFrame()
     local frame = AceGUI:Create("Frame") --[[@as AceGUIFrame]]
     frame:SetTitle("ObisLootAddon")
@@ -95,30 +93,7 @@ local function CreatePanelFrame()
 ---@diagnostic disable-next-line: invisible
     UI.ApplyDarkBackdrop(frame.frame)
 
-    -- Debounced layout on resize. AceGUI reuses frames and hooks cannot be
-    -- removed, so hook each frame only once.
----@diagnostic disable-next-line: invisible
-    local rawFrame = frame.frame
-    if hookedFrames[rawFrame] then return frame end
-    hookedFrames[rawFrame] = true
-    local layoutPending = false
-    rawFrame:HookScript("OnSizeChanged", function()
----@diagnostic disable-next-line: invisible
-        if not layoutPending and PanelFrame and PanelFrame.frame == rawFrame then
-            layoutPending = true
-            C_Timer.After(0, function()
-                layoutPending = false
-                if PanelFrame then
----@diagnostic disable-next-line: undefined-field
-                    PanelFrame:DoLayout()
----@diagnostic disable-next-line: invisible
-                    local child = PanelFrame.children and PanelFrame.children[1]
----@diagnostic disable-next-line: undefined-field
-                    if child and child.DoLayout then child:DoLayout() end
-                end
-            end)
-        end
-    end)
+    UI.DeferLayoutOnResize(frame)
 
     return frame
 end

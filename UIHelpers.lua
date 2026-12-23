@@ -120,6 +120,68 @@ function UIHelpers.CreatePulsingText(parent, text, color)
     return fs
 end
 
+local RESIZE_SETTLE_DELAY = 0.1  -- seconds without a size change
+local RESIZE_SETTLE_FRAMES = 3
+local DEFER_KEY = "olaDeferLayout"
+local hookedFrames = {}          -- raw frames that already have our resize hook
+
+local function SetLayoutPaused(widget, paused)
+    if not widget.children then return end
+    if paused then widget:PauseLayout() else widget:ResumeLayout() end
+    for _, child in ipairs(widget.children) do SetLayoutPaused(child, paused) end
+end
+
+---Lay out a window once. A "Fill" layout does not lay out its child, so descend
+---through those until a layout that does.
+local function LayoutWindow(widget)
+    local fill = LibStub("AceGUI-3.0"):GetLayout("Fill")
+    while widget and widget.children do
+        widget:DoLayout()
+        widget = widget.LayoutFunc == fill and widget.children[1] or nil
+    end
+end
+
+---Lay out an AceGUI window only once after resizing. By default every container
+---lays out all its rows on each step of the drag, which freezes the game.
+---AceGUI reuses frames and hooks cannot be removed, so each frame is hooked once
+---and the hook only acts while the window has our user data (cleared on release).
+---@param window AceGUIFrame
+function UIHelpers.DeferLayoutOnResize(window)
+    window:SetUserData(DEFER_KEY, {})
+    local rawFrame = window.frame
+    if hookedFrames[rawFrame] then return end
+    hookedFrames[rawFrame] = true
+
+    local watcher = CreateFrame("Frame")
+    watcher:Hide()
+    local state, quietTime, quietFrames
+
+    watcher:SetScript("OnUpdate", function(_, elapsed)
+        -- Closed, or closed and reused, in the meantime
+        if window:GetUserData(DEFER_KEY) ~= state then
+            watcher:Hide()
+            return
+        end
+        quietTime, quietFrames = quietTime + elapsed, quietFrames + 1
+        -- Count frames too: one slow frame can take longer than the delay
+        if quietTime < RESIZE_SETTLE_DELAY or quietFrames < RESIZE_SETTLE_FRAMES
+            or IsMouseButtonDown("LeftButton") then
+            return
+        end
+        watcher:Hide()
+        SetLayoutPaused(window, false)
+        LayoutWindow(window)
+    end)
+
+    rawFrame:HookScript("OnSizeChanged", function()
+        state = window:GetUserData(DEFER_KEY)
+        if not state then return end
+        quietTime, quietFrames = 0, 0
+        SetLayoutPaused(window, true)
+        watcher:Show()
+    end)
+end
+
 ---Format a roll value as a colored string based on roll art.
 ---@param roll number
 ---@param rollArt string

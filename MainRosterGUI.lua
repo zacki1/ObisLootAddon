@@ -60,6 +60,7 @@ function ObisLootAddon:CreateRosterMainFrame()
     -- Apply dark backdrop
 ---@diagnostic disable-next-line: invisible
     UI.ApplyDarkBackdrop(frame.frame)
+    UI.DeferLayoutOnResize(frame)
 
     local filterBar = AceGUI:Create("SimpleGroup") --[[@as AceGUISimpleGroup]]
     filterBar:SetLayout("Flow")
