@@ -361,6 +361,36 @@ function Core.RemainingVariants(variants, gewinner, itemKey)
     return remaining
 end
 
+---Raid IDs of a history table, newest first. Both the weekly format
+---("W-2026-04-01") and the older one ("<raid>-14-2026-03-21") end with a date.
+---@param history table<string, id>
+---@return string[] raidIds
+function Core.SortedRaidIds(history)
+    local ids = {}
+    for raidId in pairs(history) do table.insert(ids, raidId) end
+    local function dateOf(raidId)
+        return string.match(raidId, "%d%d%d%d%-%d%d%-%d%d$") or ""
+    end
+    table.sort(ids, function(a, b)
+        local dateA, dateB = dateOf(a), dateOf(b)
+        if dateA ~= dateB then return dateA > dateB end
+        return a < b
+    end)
+    return ids
+end
+
+Core.HISTORY_WEEKS = 12
+
+---Delete all but the newest recorded weeks. Weeks without a raid do not count.
+---@param history table<string, id> Modified in place
+---@param keep integer Number of weeks to keep
+---@param currentRaidId string? Never deleted
+function Core.PruneHistory(history, keep, currentRaidId)
+    for i, raidId in ipairs(Core.SortedRaidIds(history)) do
+        if i > keep and raidId ~= currentRaidId then history[raidId] = nil end
+    end
+end
+
 -- Attach to addon in WoW environment
 if ObisLootAddon then
     ObisLootAddon.Core = Core

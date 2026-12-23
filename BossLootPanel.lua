@@ -27,7 +27,7 @@ local rangeTicker = nil       -- single ticker for all trade range checks
 local tradeButtons = {}       -- {frame, winnerName, itemLink} refs for range updates
 local savedScrollValue = 0
 local currentScroll = nil     -- reference to active ScrollFrame widget
-local selectedRaidId = "__ALL__"  -- raid shown in history mode
+local selectedRaidId = nil    -- raid shown in history mode (nil = current or newest)
 local userDismissedPanel = false  -- true when user closed panel while loot was active
 
 local ROLL_ART_LIST = { "mainspec", "offspec", "transmog" }
@@ -1027,7 +1027,8 @@ local function BuildHistoryContent(scroll, raidId)
         end
 
         -- Past raids
-        for histRaidId, histId in pairs(ObisLootCharDB.History or {}) do
+        for _, histRaidId in ipairs(Core.SortedRaidIds(ObisLootCharDB.History or {})) do
+            local histId = ObisLootCharDB.History[histRaidId]
             if histRaidId ~= (ObisLootAddon.currentId.raidId or "") and next(histId.items) then
                 local raidHeading = AceGUI:Create("Heading") --[[@as AceGUIHeading]]
                 raidHeading:SetText(histRaidId)
@@ -1146,14 +1147,17 @@ function ObisLootAddon:RebuildBossPanel()
             historyList[self.currentId.raidId] = self.currentId.raidId .. " (aktuell)"
             table.insert(historyOrder, self.currentId.raidId)
         end
-        for raidId, _ in pairs(ObisLootCharDB.History or {}) do
+        for _, raidId in ipairs(Core.SortedRaidIds(ObisLootCharDB.History or {})) do
             if raidId ~= (self.currentId.raidId or "") then
                 historyList[raidId] = raidId
                 table.insert(historyOrder, raidId)
             end
         end
         historyDropdown:SetList(historyList, historyOrder)
-        if not historyList[selectedRaidId] then selectedRaidId = "__ALL__" end
+        -- Default to the current or newest week: "all raids" builds every saved item
+        if not selectedRaidId or not historyList[selectedRaidId] then
+            selectedRaidId = historyOrder[2] or "__ALL__"
+        end
         historyDropdown:SetValue(selectedRaidId)
 
         historyDropdown:SetCallback("OnValueChanged", function(_, _, raidId)
@@ -1214,6 +1218,7 @@ function ObisLootAddon:ToggleBossPanel()
 
     -- Manual open clears the dismissed flag
     userDismissedPanel = false
+    selectedRaidId = nil
     savedScrollValue = 0
     currentScroll = nil
 

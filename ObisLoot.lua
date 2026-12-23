@@ -80,6 +80,11 @@ function ObisLootAddon:OnInitialize()
     end
 
     self.currentId = ObisLootCharDB.Ids[0] or self.currentId
+    -- SavedVariables store Ids[0] and its History entry as separate copies
+    if self.currentId.raidId then
+        ObisLootCharDB.History[self.currentId.raidId] = self.currentId
+    end
+    self.Core.PruneHistory(ObisLootCharDB.History, self.Core.HISTORY_WEEKS, self.currentId.raidId)
     self.lastBossName = nil
     self:LoadMinimap()
     self:RegisterEvent("GROUP_ROSTER_UPDATE")

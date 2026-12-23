@@ -893,6 +893,38 @@ test("returns nil for empty items table", function()
     assertNil(Core.FindVariantKey("12345", {}))
 end)
 
+-- ===================== PruneHistory =====================
+print("\n=== PruneHistory ===")
+
+test("sorts newest first across both key formats", function()
+    local ids = Core.SortedRaidIds({ ["W-2026-04-01"] = {}, ["Der Traumriss-14-2026-03-21"] = {}, ["W-2026-03-11"] = {} })
+    assertEqual(ids[1], "W-2026-04-01")
+    assertEqual(ids[2], "Der Traumriss-14-2026-03-21")
+    assertEqual(ids[3], "W-2026-03-11")
+end)
+
+test("keeps only the newest weeks", function()
+    local history = {}
+    for day = 10, 29 do history["W-2026-01-" .. day] = {} end
+    Core.PruneHistory(history, 12)
+    assertEqual(#Core.SortedRaidIds(history), 12)
+    assertTrue(history["W-2026-01-29"])
+    assertTrue(history["W-2026-01-18"])
+    assertNil(history["W-2026-01-17"])
+end)
+
+test("never deletes the current raid", function()
+    local history = { ["W-2026-01-01"] = {}, ["W-2026-02-01"] = {} }
+    Core.PruneHistory(history, 1, "W-2026-01-01")
+    assertTrue(history["W-2026-01-01"])
+end)
+
+test("short history stays untouched", function()
+    local history = { ["W-2026-01-01"] = {}, ["W-2026-02-01"] = {} }
+    Core.PruneHistory(history, 12)
+    assertEqual(#Core.SortedRaidIds(history), 2)
+end)
+
 -- ===================== SUMMARY =====================
 print(string.format("\n=== Results: %d/%d passed, %d failed ===\n", passed, total, failed))
 if failed > 0 then os.exit(1) end

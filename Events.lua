@@ -316,6 +316,7 @@ local function CheckAndUpdateWeeklyId()
         end
         ObisLootCharDB.Ids[0] = ObisLootAddon.currentId
         ObisLootAddon:SaveId()
+        Core.PruneHistory(ObisLootCharDB.History, Core.HISTORY_WEEKS, weeklyId)
         -- Request winner data from managers
         if not ObisLootAddon:IsManager() then
             ObisLootAddon:RequestSync()

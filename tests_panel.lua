@@ -144,6 +144,7 @@ test("selected history raid survives a rebuild", function()
     end
     rebuild()
     assert(dropdown, "history dropdown exists")
+    assert(dropdown:GetValue() == "W", "opens on the current week")
     dropdown:Fire("OnValueChanged", "W-2026-01-07")
     flush()
     dropdown = nil
