@@ -16,8 +16,10 @@
 - **Minimap button** - Position is saved
 - **Prompts** - Loot master and auto-pass prompts appear only inside raid instances
 - **Combat** - The trade range check no longer calls a protected function in combat
+- **Roster window** - No longer fails on WoW 12.1
 
 ### Changed
+- **Libraries** - Updated Ace3 to r1403 and LibDBIcon to v12.1.2
 - **History** - Opens on the current week and keeps the last 12 recorded weeks. Older weeks are deleted
 - **Performance** - Panel updates are combined, and sync messages are smaller
 
