@@ -1,0 +1,119 @@
+--- tests_panel.lua - Builds the loot panel with the real AceGUI on mocked frames.
+--- WoW never frees frames, so repeated rebuilds must not create new ones.
+--- Run with: lua tests_panel.lua
+
+strmatch=string.match; format=string.format; unpack=unpack or table.unpack; loadstring=loadstring or load
+tinsert=table.insert tremove=table.remove wipe=function(t) for k in pairs(t) do t[k]=nil end return t end table.wipe=wipe
+strtrim=function(s) return s end; date=os.date; debugstack=function() return "" end
+REPORTED={}
+geterrorhandler=function() return function(e) table.insert(REPORTED,e) end end
+FRAMES=0
+local function obj(kind)
+  local o={w=100,h=20,scripts={},shown=true,hooks=0}
+  local m={}
+  function m:GetWidth() return self.w end function m:GetHeight() return self.h end
+  function m:SetWidth(w) self.w=w end function m:SetHeight(h) self.h=h end function m:SetSize(w,h) self.w=w self.h=h end
+  function m:GetStringHeight() return 12 end function m:GetStringWidth() return 50 end
+  function m:SetText(t) self.t=t end function m:GetText() return self.t end
+  function m:SetTexture(t) self.tex=t end function m:GetTexture() return self.tex end
+  function m:SetScript(n,f) self.scripts[n]=f end function m:GetScript(n) return self.scripts[n] end
+  function m:HookScript() HOOKS=(HOOKS or 0)+1 end
+  function m:Show() self.shown=true end function m:Hide() self.shown=false end
+  function m:IsShown() return self.shown end function m:IsVisible() return self.shown end
+  function m:GetName() return self.name end function m:GetParent() return self.p or obj("x") end
+  function m:GetFrameLevel() return 1 end function m:GetChildren() end function m:GetRegions() end
+  function m:GetNumPoints() return 0 end function m:GetFont() return "f",12,"" end function m:GetEffectiveScale() return 1 end
+  function m:GetValue() return 0 end function m:GetFrameStrata() return "HIGH" end
+  function m:CreateTexture() return obj("t") end function m:CreateFontString(n) local f=obj("f") f.name=n if n then _G[n]=f end return f end
+  for _,n in ipairs{"GetNormalTexture","GetPushedTexture","GetHighlightTexture","GetDisabledTexture","GetFontString"} do m[n]=function(s) s["_"..n]=s["_"..n] or obj("t") return s["_"..n] end end
+  return setmetatable(o,{__index=function(_,k) if m[k] then return m[k] end if type(k)=="string" and k:match("^%u%l") then return function() end end end})
+end
+CreateFrame=function(_,name,parent) FRAMES=FRAMES+1; local f=obj("F"); f.name=name; f.p=parent
+  if name then _G[name]=f; for _,s in ipairs{"Left","Middle","Right","Button","Text","Icon"} do _G[name..s]=obj("t") end end return f end
+CreateFont=function() return obj("font") end
+UIParent=obj("F"); GameTooltip=obj("F"); GameFontNormal=obj("f"); GameFontHighlightSmall=obj("f"); GameFontHighlight=obj("f"); CLOSE="Close"
+PlaySound=function()end GetCursorInfo=function()end hooksecurefunc=function()end GetTime=os.clock
+TIMERS={}
+C_Timer={After=function(_,f) table.insert(TIMERS,f) end,NewTicker=function() return {Cancel=function()end} end}
+local L="libs/Ace3/"
+dofile(L.."LibStub/LibStub.lua"); dofile(L.."AceGUI-3.0/AceGUI-3.0.lua")
+for _,w in ipairs{"AceGUIContainer-Frame","AceGUIContainer-ScrollFrame","AceGUIContainer-SimpleGroup","AceGUIWidget-Label","AceGUIWidget-InteractiveLabel","AceGUIWidget-Button","AceGUIWidget-Heading","AceGUIWidget-DropDown-Items","AceGUIWidget-DropDown"} do dofile(L.."AceGUI-3.0/widgets/"..w..".lua") end
+RAID_CLASS_COLORS=setmetatable({},{__index=function() return {WrapTextInColorCode=function(_,n) return "|cffffffff"..n.."|r" end} end})
+Item={CreateFromItemLink=function() return {GetItemIcon=function() return 1 end} end}
+UnitGUID=function() return "Player-1-00000001" end; UnitName=function() return "Me" end; GetRealmName=function() return "R" end
+UnitIsGroupLeader=function() return true end; CheckInteractDistance=function()end
+GetPlayerInfoByGUID=function(g) if g==UNKNOWN then return nil end return "x","MAGE","","",1,"P"..g:sub(-2),"" end
+ObisLootAddonDB={MainRoster={}}; ObisLootCharDB={History={},Ids={}}
+A={Interface={},Player={},lootPool={},rerollArchive={},currentId={id=0,raidId="W",items={},roster={},dropOrder={}}}
+ObisLootAddon=A; A.IsManager=function() return MANAGER end; A.IsTraded=function()end; A.IsInTradeRange=function()end; A.SaveId=function()end
+A.Core=dofile("Core.lua"); loadfile("player.lua")("x",{}) ; dofile("UIHelpers.lua"); dofile("BossLootPanel.lua")
+function A:GetMemberListOfCurrentId()
+  local list,order={}, {}
+  for guid,p in pairs(self.currentId.roster) do list[guid]=self:GetPlayer(guid,p):GetColoredName(); order[#order+1]=guid end
+  return list,order
+end
+local function g(i) return ("Player-1-%08X"):format(i) end
+for i=1,30 do A.currentId.roster[g(i)]=A:GetPlayer(g(i)) end
+for i=1,20 do local l="|Hitem:"..i..":|h[I]|h|r"; local rolls={} for p=1,15 do rolls[p]={player=A:GetPlayer(g(p)),roll=p,rollArt="mainspec"} end
+  A.currentId.items[l]={count=1,gewinner={{player=A:GetPlayer(g(i)),roll=90,rollArt="mainspec"}},rolls=rolls,bossName="B"..i%5}; A.currentId.dropOrder[i]=l end
+
+local passed, failed = 0, 0
+local function test(name, fn)
+    REPORTED = {}
+    local ok, err = pcall(fn)
+    if ok then passed = passed + 1 else failed = failed + 1 end
+    print((ok and "  PASS: " or "  FAIL: ") .. name .. (ok and "" or " - " .. tostring(err)))
+end
+---Run queued C_Timer.After callbacks
+local function flush()
+    while #TIMERS > 0 do
+        local pending = TIMERS
+        TIMERS = {}
+        for _, callback in ipairs(pending) do callback() end
+    end
+end
+local function rebuild() pcall(A.UpdateBossPanel, A); pcall(flush) end
+---Frames and hooks created by 5 rebuilds after a warm-up
+local function growth()
+    rebuild(); rebuild()
+    local frames, hooks = FRAMES, HOOKS or 0
+    for _ = 1, 5 do rebuild() end
+    return FRAMES - frames, (HOOKS or 0) - hooks
+end
+
+print("\n=== Boss panel ===")
+A.currentItem = "none"
+
+for _, manager in ipairs({ true, false }) do
+    local role = manager and "manager" or "viewer"
+    test("rebuilds reuse all frames (" .. role .. ")", function()
+        MANAGER = manager
+        local frames = growth()
+        assert(frames == 0, frames .. " new frames")
+        assert(#REPORTED == 0, tostring(REPORTED[1]))
+    end)
+    test("a row that fails to build does not leak frames (" .. role .. ")", function()
+        MANAGER = manager
+        local broken = A.currentId.dropOrder[20]
+        local isTraded = A.IsTraded
+        A.IsTraded = function(_, link) if link == broken then error("broken row") end end
+        local frames = growth()
+        A.IsTraded = isTraded
+        assert(frames == 0, frames .. " new frames")
+        assert(#REPORTED == (manager and 1 or 0), "error reported once, got " .. #REPORTED)
+    end)
+end
+
+test("an unknown winner does not break the panel", function()
+    MANAGER, UNKNOWN = false, A.currentId.items[A.currentId.dropOrder[20]].gewinner[1].player.guid
+    ObisLootAddonDB.MainRoster[UNKNOWN] = nil
+    local frames = growth()
+    UNKNOWN = nil
+    assert(frames == 0, frames .. " new frames")
+    assert(#REPORTED == 0, tostring(REPORTED[1]))
+end)
+
+-- NEXT TESTS
+
+print(string.format("\n=== Results: %d/%d passed, %d failed ===\n", passed, passed + failed, failed))
+if failed > 0 then os.exit(1) end

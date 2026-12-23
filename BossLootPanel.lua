@@ -6,6 +6,17 @@ local AceGUI = LibStub("AceGUI-3.0")
 local Core = ObisLootAddon.Core
 local UI = ObisLootAddon.UIHelpers
 
+-- Widgets created while a row is being built, see BuildRowSafely
+local createdWidgets = nil
+
+---Create an AceGUI widget and remember it while a row is being built.
+---@param widgetType string
+local function CreateWidget(widgetType)
+    local widget = AceGUI:Create(widgetType)
+    if createdWidgets then table.insert(createdWidgets, widget) end
+    return widget
+end
+
 -- Panel state
 local PanelFrame = nil
 local contentWrapper = nil    -- persistent SimpleGroup wrapper
@@ -113,7 +124,7 @@ end
 ---@return AceGUIInteractiveLabel
 local function CreateItemLabel(parent, itemLink, extraText)
     local item = Item:CreateFromItemLink(itemLink)
-    local label = AceGUI:Create("InteractiveLabel") --[[@as AceGUIInteractiveLabel]]
+    local label = CreateWidget("InteractiveLabel") --[[@as AceGUIInteractiveLabel]]
     label:SetImage(item:GetItemIcon() --[[@as number]])
     label:SetText(itemLink .. (extraText or ""))
     label:SetCallback("OnEnter", function()
@@ -131,7 +142,7 @@ end
 -- ============================================================================
 
 local function CreateSelectionButton(itemLink, selection, labelText, currentSelection, eligible)
-    local btn = AceGUI:Create("Button") --[[@as AceGUIButton]]
+    local btn = CreateWidget("Button") --[[@as AceGUIButton]]
     btn:SetRelativeWidth(0.10)
 
     local colorKey = UI.RollArtColor[selection] or "Pass"
@@ -213,7 +224,7 @@ end
 -- ============================================================================
 
 local function CreatePreSelectionRow(itemLink, poolEntry)
-    local group = AceGUI:Create("SimpleGroup") --[[@as AceGUISimpleGroup]]
+    local group = CreateWidget("SimpleGroup") --[[@as AceGUISimpleGroup]]
     group:SetFullWidth(true)
     group:SetLayout("Flow")
 
@@ -240,14 +251,14 @@ local function CreatePreSelectionRow(itemLink, poolEntry)
     group:AddChild(CreateSelectionButton(itemLink, "pass", "Pass", currentSel, nil))
 
     -- Summary badges
-    local summary = AceGUI:Create("Label") --[[@as AceGUILabel]]
+    local summary = CreateWidget("Label") --[[@as AceGUILabel]]
     summary:SetRelativeWidth(isManager and 0.10 or 0.15)
     summary:SetText(BuildSummaryBadges(poolEntry.preSelections))
     group:AddChild(summary)
 
     -- Roll button (manager)
     if isManager then
-        local rollBtn = AceGUI:Create("Button") --[[@as AceGUIButton]]
+        local rollBtn = CreateWidget("Button") --[[@as AceGUIButton]]
         rollBtn:SetRelativeWidth(0.10)
         rollBtn:SetText(UI.Colorize("Roll", UI.Colors.Traded))
         rollBtn:SetCallback("OnClick", function()
@@ -257,7 +268,7 @@ local function CreatePreSelectionRow(itemLink, poolEntry)
     end
 
     -- Detail container for expand/collapse (avoids full panel rebuild)
-    local detailGroup = AceGUI:Create("SimpleGroup") --[[@as AceGUISimpleGroup]]
+    local detailGroup = CreateWidget("SimpleGroup") --[[@as AceGUISimpleGroup]]
     detailGroup:SetFullWidth(true)
     detailGroup:SetLayout("List")
 
@@ -265,7 +276,7 @@ local function CreatePreSelectionRow(itemLink, poolEntry)
         detailGroup:ReleaseChildren()
         local detailText = BuildDetailText(poolEntry.preSelections)
         if detailText ~= "" then
-            local detail = AceGUI:Create("Label") --[[@as AceGUILabel]]
+            local detail = CreateWidget("Label") --[[@as AceGUILabel]]
             detail:SetFullWidth(true)
             detail:SetText(detailText)
             detailGroup:AddChild(detail)
@@ -286,7 +297,7 @@ local function CreatePreSelectionRow(itemLink, poolEntry)
                 end
             end
             if #tokenLines > 0 then
-                local tokenDetail = AceGUI:Create("Label") --[[@as AceGUILabel]]
+                local tokenDetail = CreateWidget("Label") --[[@as AceGUILabel]]
                 tokenDetail:SetFullWidth(true)
                 tokenDetail:SetText("  " .. UI.Colorize("Token: ", UI.Colors.Rolling) .. table.concat(tokenLines, " "))
                 detailGroup:AddChild(tokenDetail)
@@ -295,7 +306,7 @@ local function CreatePreSelectionRow(itemLink, poolEntry)
     end
 
     -- Expand/collapse button
-    local expandBtn = AceGUI:Create("Button") --[[@as AceGUIButton]]
+    local expandBtn = CreateWidget("Button") --[[@as AceGUIButton]]
     expandBtn:SetRelativeWidth(0.05)
     expandBtn:SetText(expandedItems[itemLink] and "^" or "v")
     expandBtn:SetCallback("OnClick", function()
@@ -323,7 +334,7 @@ end
 -- ============================================================================
 
 local function CreateRollingRow(itemLink, itemData)
-    local group = AceGUI:Create("SimpleGroup") --[[@as AceGUISimpleGroup]]
+    local group = CreateWidget("SimpleGroup") --[[@as AceGUISimpleGroup]]
     group:SetFullWidth(true)
     group:SetLayout("Flow")
 
@@ -333,7 +344,7 @@ local function CreateRollingRow(itemLink, itemData)
     group:AddChild(itemLabel)
 
     local isReroll = ObisLootAddon.rerollArchive and ObisLootAddon.rerollArchive[itemLink]
-    local statusLabel = AceGUI:Create("Label") --[[@as AceGUILabel]]
+    local statusLabel = CreateWidget("Label") --[[@as AceGUILabel]]
     statusLabel:SetRelativeWidth(0.50)
     if itemData.drawCandidates then
         statusLabel:SetText(UI.Colorize("* Unentschieden", UI.Colors.TradeOOR))
@@ -345,7 +356,7 @@ local function CreateRollingRow(itemLink, itemData)
     group:AddChild(statusLabel)
 
     -- Scrollable rolls area
-    local rollScroll = AceGUI:Create("ScrollFrame") --[[@as AceGUIScrollFrame]]
+    local rollScroll = CreateWidget("ScrollFrame") --[[@as AceGUIScrollFrame]]
     rollScroll:SetLayout("List")
     rollScroll:SetFullWidth(true)
     rollScroll:SetHeight(200)
@@ -360,7 +371,7 @@ local function CreateRollingRow(itemLink, itemData)
     local pendingCount = math.max(0, rosterCount - rolledCount)
 
     -- Header
-    local headerLabel = AceGUI:Create("Label") --[[@as AceGUILabel]]
+    local headerLabel = CreateWidget("Label") --[[@as AceGUILabel]]
     headerLabel:SetFullWidth(true)
     headerLabel:SetText(UI.Colorize("LIVE ROLLS", UI.Colors.TextDim) ..
         "   " .. UI.Colorize(rolledCount .. " rolled · " .. pendingCount .. " pending", UI.Colors.TextDim))
@@ -383,13 +394,13 @@ local function CreateRollingRow(itemLink, itemData)
 
         if #tierRolls > 0 then
             -- Tier header
-            local tierHeader = AceGUI:Create("Label") --[[@as AceGUILabel]]
+            local tierHeader = CreateWidget("Label") --[[@as AceGUILabel]]
             tierHeader:SetFullWidth(true)
             tierHeader:SetText(UI.Colorize(tier.label, tier.color))
             rollScroll:AddChild(tierHeader)
 
             for _, roll in ipairs(tierRolls) do
-                local rollLabel = AceGUI:Create("Label") --[[@as AceGUILabel]]
+                local rollLabel = CreateWidget("Label") --[[@as AceGUILabel]]
                 rollLabel:SetFullWidth(true)
                 local mainTag = roll.player.isMain and
                     UI.Colorize(" Main", UI.Colors.TextDim) or
@@ -402,7 +413,7 @@ local function CreateRollingRow(itemLink, itemData)
     end
 
     if #rolls == 0 then
-        local waitLabel = AceGUI:Create("Label") --[[@as AceGUILabel]]
+        local waitLabel = CreateWidget("Label") --[[@as AceGUILabel]]
         waitLabel:SetFullWidth(true)
         waitLabel:SetText(UI.Colorize("  Waiting for rolls...", UI.Colors.TextDim))
         rollScroll:AddChild(waitLabel)
@@ -417,7 +428,7 @@ local function CreateRollingRow(itemLink, itemData)
         local isExpanded = expandedRerolls[itemLink]
 
         local prevCount = #prevRolls
-        local prevBtn = AceGUI:Create("InteractiveLabel") --[[@as AceGUIInteractiveLabel]]
+        local prevBtn = CreateWidget("InteractiveLabel") --[[@as AceGUIInteractiveLabel]]
         prevBtn:SetFullWidth(true)
 
         local reason = ""
@@ -436,7 +447,7 @@ local function CreateRollingRow(itemLink, itemData)
         if isExpanded then
             table.sort(prevRolls, Core.SortRolls)
             for _, roll in ipairs(prevRolls) do
-                local rollLabel = AceGUI:Create("Label") --[[@as AceGUILabel]]
+                local rollLabel = CreateWidget("Label") --[[@as AceGUILabel]]
                 rollLabel:SetFullWidth(true)
                 rollLabel:SetText(UI.Colorize(
                     "    " .. roll.player:GetColoredName() .. "  " ..
@@ -450,7 +461,7 @@ local function CreateRollingRow(itemLink, itemData)
 
     -- Stop button (manager)
     if ObisLootAddon:IsManager() then
-        local stopBtn = AceGUI:Create("Button") --[[@as AceGUIButton]]
+        local stopBtn = CreateWidget("Button") --[[@as AceGUIButton]]
         stopBtn:SetFullWidth(true)
         if itemData.drawCandidates then
             stopBtn:SetText(UI.Colorize("Reroll", UI.Colors.Rolling))
@@ -474,7 +485,7 @@ end
 -- ============================================================================
 
 local function CreateResolvedRow(itemLink, winner, itemData, isCurrent, copyLabel)
-    local group = AceGUI:Create("SimpleGroup") --[[@as AceGUISimpleGroup]]
+    local group = CreateWidget("SimpleGroup") --[[@as AceGUISimpleGroup]]
     group:SetFullWidth(true)
     group:SetLayout("Flow")
 
@@ -495,7 +506,7 @@ local function CreateResolvedRow(itemLink, winner, itemData, isCurrent, copyLabe
     if isManager and isCurrent then
         -- Editable winner dropdown
         local names, nameOrder = ObisLootAddon:GetMemberListOfCurrentId()
-        local playerDD = AceGUI:Create("Dropdown") --[[@as AceGUIDropdown]]
+        local playerDD = CreateWidget("Dropdown") --[[@as AceGUIDropdown]]
         playerDD:SetRelativeWidth(0.22)
         playerDD:SetText(coloredName)
         playerDD:SetList(names, nameOrder)
@@ -524,7 +535,7 @@ local function CreateResolvedRow(itemLink, winner, itemData, isCurrent, copyLabe
         group:AddChild(playerDD)
 
         -- Roll art dropdown
-        local rollArtDD = AceGUI:Create("Dropdown") --[[@as AceGUIDropdown]]
+        local rollArtDD = CreateWidget("Dropdown") --[[@as AceGUIDropdown]]
         rollArtDD:SetRelativeWidth(0.12)
         rollArtDD:SetList(ROLL_ART_LABELS)
         for i, art in ipairs(ROLL_ART_LIST) do
@@ -541,12 +552,12 @@ local function CreateResolvedRow(itemLink, winner, itemData, isCurrent, copyLabe
         group:AddChild(rollArtDD)
     else
         -- Read-only winner + badge
-        local winnerLabel = AceGUI:Create("Label") --[[@as AceGUILabel]]
+        local winnerLabel = CreateWidget("Label") --[[@as AceGUILabel]]
         winnerLabel:SetRelativeWidth(0.22)
         winnerLabel:SetText(coloredName)
         group:AddChild(winnerLabel)
 
-        local badgeLabel = AceGUI:Create("Label") --[[@as AceGUILabel]]
+        local badgeLabel = CreateWidget("Label") --[[@as AceGUILabel]]
         badgeLabel:SetRelativeWidth(0.12)
         badgeLabel:SetText(UI.FormatRollBadge(winner.roll, winner.rollArt))
         group:AddChild(badgeLabel)
@@ -554,7 +565,7 @@ local function CreateResolvedRow(itemLink, winner, itemData, isCurrent, copyLabe
 
     -- Print rolls button (manager)
     if isManager then
-        local printBtn = AceGUI:Create("Button") --[[@as AceGUIButton]]
+        local printBtn = CreateWidget("Button") --[[@as AceGUIButton]]
         printBtn:SetRelativeWidth(0.12)
         printBtn:SetText("Rolls")
         printBtn:SetCallback("OnClick", function()
@@ -567,12 +578,12 @@ local function CreateResolvedRow(itemLink, winner, itemData, isCurrent, copyLabe
     if isManager and isCurrent then
         local traded = ObisLootAddon:IsTraded(itemLink, winner.player.guid, winner)
         if traded then
-            local tradedLabel = AceGUI:Create("Label") --[[@as AceGUILabel]]
+            local tradedLabel = CreateWidget("Label") --[[@as AceGUILabel]]
             tradedLabel:SetRelativeWidth(0.14)
             tradedLabel:SetText("|cff2ecc71OK|r")
             group:AddChild(tradedLabel)
         else
-            local tradeBtn = AceGUI:Create("Button") --[[@as AceGUIButton]]
+            local tradeBtn = CreateWidget("Button") --[[@as AceGUIButton]]
             tradeBtn:SetRelativeWidth(0.14)
             local inRange = ObisLootAddon:IsInTradeRange(winner.player.name)
             if inRange then
@@ -595,12 +606,12 @@ local function CreateResolvedRow(itemLink, winner, itemData, isCurrent, copyLabe
     elseif not isManager then
         local traded = ObisLootAddon:IsTraded(itemLink, winner.player.guid, winner)
         if traded then
-            local tradedLabel = AceGUI:Create("Label") --[[@as AceGUILabel]]
+            local tradedLabel = CreateWidget("Label") --[[@as AceGUILabel]]
             tradedLabel:SetRelativeWidth(0.14)
             tradedLabel:SetText(UI.Colorize("Traded", UI.Colors.Traded))
             group:AddChild(tradedLabel)
         elseif isCurrent then
-            local badgeLabel2 = AceGUI:Create("Label") --[[@as AceGUILabel]]
+            local badgeLabel2 = CreateWidget("Label") --[[@as AceGUILabel]]
             badgeLabel2:SetRelativeWidth(0.14)
             badgeLabel2:SetText(UI.FormatRollBadge(winner.roll, winner.rollArt))
             group:AddChild(badgeLabel2)
@@ -608,7 +619,7 @@ local function CreateResolvedRow(itemLink, winner, itemData, isCurrent, copyLabe
     end
 
     -- Detail container for expand/collapse (avoids full panel rebuild)
-    local detailGroup = AceGUI:Create("SimpleGroup") --[[@as AceGUISimpleGroup]]
+    local detailGroup = CreateWidget("SimpleGroup") --[[@as AceGUISimpleGroup]]
     detailGroup:SetFullWidth(true)
     detailGroup:SetLayout("List")
 
@@ -634,13 +645,13 @@ local function CreateResolvedRow(itemLink, winner, itemData, isCurrent, copyLabe
                 end
             end
             if #tierRolls > 0 then
-                local tierHeader = AceGUI:Create("Label") --[[@as AceGUILabel]]
+                local tierHeader = CreateWidget("Label") --[[@as AceGUILabel]]
                 tierHeader:SetFullWidth(true)
                 tierHeader:SetText("  " .. UI.Colorize(tier.label, tier.color))
                 detailGroup:AddChild(tierHeader)
 
                 for _, roll in ipairs(tierRolls) do
-                    local rollLabel = AceGUI:Create("Label") --[[@as AceGUILabel]]
+                    local rollLabel = CreateWidget("Label") --[[@as AceGUILabel]]
                     rollLabel:SetFullWidth(true)
                     local rPlayer = ObisLootAddon:GetPlayer(roll.player.guid, roll.player) or roll.player
                     local name = rPlayer.GetColoredName and rPlayer:GetColoredName() or rPlayer.name or "Unbekannt"
@@ -656,7 +667,7 @@ local function CreateResolvedRow(itemLink, winner, itemData, isCurrent, copyLabe
     end
 
     -- Expand/collapse button for roll details (all users)
-    local expandBtn = AceGUI:Create("Button") --[[@as AceGUIButton]]
+    local expandBtn = CreateWidget("Button") --[[@as AceGUIButton]]
     expandBtn:SetRelativeWidth(0.05)
     expandBtn:SetText(expandedItems[itemLink] and "^" or "v")
     expandBtn:SetCallback("OnClick", function()
@@ -684,7 +695,7 @@ end
 -- ============================================================================
 
 local function CreateUnresolvedRow(itemLink, itemData, isCurrent)
-    local group = AceGUI:Create("SimpleGroup") --[[@as AceGUISimpleGroup]]
+    local group = CreateWidget("SimpleGroup") --[[@as AceGUISimpleGroup]]
     group:SetFullWidth(true)
     group:SetLayout("Flow")
 
@@ -697,13 +708,13 @@ local function CreateUnresolvedRow(itemLink, itemData, isCurrent)
         -- Manual assignment controls
         local names, nameOrder = ObisLootAddon:GetMemberListOfCurrentId()
 
-        local manualRollArt = AceGUI:Create("Dropdown") --[[@as AceGUIDropdown]]
+        local manualRollArt = CreateWidget("Dropdown") --[[@as AceGUIDropdown]]
         manualRollArt:SetRelativeWidth(0.12)
         manualRollArt:SetList({ "MS", "OS", "TMog" })
         manualRollArt:SetValue(1)
         group:AddChild(manualRollArt)
 
-        local manualPlayer = AceGUI:Create("Dropdown") --[[@as AceGUIDropdown]]
+        local manualPlayer = CreateWidget("Dropdown") --[[@as AceGUIDropdown]]
         manualPlayer:SetRelativeWidth(0.20)
         manualPlayer:SetList(names, nameOrder)
         manualPlayer:SetCallback("OnValueChanged", function(_, _, guid)
@@ -733,12 +744,12 @@ local function CreateUnresolvedRow(itemLink, itemData, isCurrent)
         -- Roll start button
         local isRolling = ObisLootAddon.currentItem == itemLink
         if isRolling then
-            local label = AceGUI:Create("Label") --[[@as AceGUILabel]]
+            local label = CreateWidget("Label") --[[@as AceGUILabel]]
             label:SetText(UI.Colorize("* Rolling...", UI.Colors.Rolling))
             label:SetRelativeWidth(0.18)
             group:AddChild(label)
         else
-            local rollBtn = AceGUI:Create("Button") --[[@as AceGUIButton]]
+            local rollBtn = CreateWidget("Button") --[[@as AceGUIButton]]
             rollBtn:SetText("Roll starten")
             rollBtn:SetRelativeWidth(0.18)
             rollBtn:SetCallback("OnClick", function()
@@ -754,7 +765,7 @@ local function CreateUnresolvedRow(itemLink, itemData, isCurrent)
             group:AddChild(rollBtn)
         end
     else
-        local label = AceGUI:Create("Label") --[[@as AceGUILabel]]
+        local label = CreateWidget("Label") --[[@as AceGUILabel]]
         if ObisLootAddon.currentItem == itemLink then
             label:SetText(UI.Colorize("* Rolling...", UI.Colors.Rolling))
         else
@@ -807,6 +818,40 @@ local function CreateItemRow(itemLink, itemData, isCurrent)
     return CreateUnresolvedRow(itemLink, itemData, isCurrent)
 end
 
+local reportedRowErrors = {}  -- errors already passed to the error handler
+
+---Build an item row. If that fails, release the half-built widgets, report the
+---error once and show a placeholder, so one bad item cannot break the panel.
+local function BuildRowSafely(itemLink, itemData, isCurrent)
+    createdWidgets = {}
+    local tradeButtonCount = #tradeButtons
+    local ok, result = pcall(CreateItemRow, itemLink, itemData, isCurrent)
+    local created = createdWidgets
+    createdWidgets = nil
+    if ok then return result end
+
+    for i = #tradeButtons, tradeButtonCount + 1, -1 do tradeButtons[i] = nil end
+    -- Releasing a container releases its children, so only release the roots.
+    -- (widget.parent is no help: AceGUI keeps it on pooled widgets.)
+    local isChild = {}
+    for _, widget in ipairs(created) do
+        for _, child in ipairs(widget.children or {}) do isChild[child] = true end
+    end
+    for _, widget in ipairs(created) do
+        if not isChild[widget] then AceGUI:Release(widget) end
+    end
+
+    local message = tostring(result)
+    if not reportedRowErrors[message] then
+        reportedRowErrors[message] = true
+        geterrorhandler()("ObisLootAddon: " .. message)
+    end
+    local label = AceGUI:Create("Label") --[[@as AceGUILabel]]
+    label:SetFullWidth(true)
+    label:SetText(itemLink .. "  " .. UI.Colorize("Anzeigefehler", UI.Colors.TradeOOR))
+    return label
+end
+
 -- ============================================================================
 -- Boss section (collapsible in history mode)
 -- ============================================================================
@@ -845,7 +890,7 @@ local function AddBossSection(scroll, bossName, items, itemOrder, isCurrent, col
         local function addItem(itemLink, data)
             if type(itemLink) ~= "string" then return end
 
-            local result = CreateItemRow(itemLink, data, isCurrent)
+            local result = BuildRowSafely(itemLink, data, isCurrent)
             if type(result) == "table" and result.type then
                 itemsGroup:AddChild(result)
             elseif type(result) == "table" then
