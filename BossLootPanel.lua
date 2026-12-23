@@ -1080,8 +1080,22 @@ end
 -- Public API
 -- ============================================================================
 
----Full rebuild of the panel content.
+local REBUILD_DELAY = 0.1  -- seconds
+local rebuildPending = false
+
+---Request a rebuild of the panel. Many updates arrive at once (rolls,
+---pre-selections, sync messages), so they are combined into one rebuild.
 function ObisLootAddon:UpdateBossPanel()
+    if rebuildPending then return end
+    rebuildPending = true
+    C_Timer.After(REBUILD_DELAY, function()
+        rebuildPending = false
+        ObisLootAddon:RebuildBossPanel()
+    end)
+end
+
+---Full rebuild of the panel content. Use UpdateBossPanel unless it must be immediate.
+function ObisLootAddon:RebuildBossPanel()
     -- Auto-open panel when loot arrives and panel is not yet shown
     local hasActiveLoot = next(self.lootPool) ~= nil or self.currentItem ~= nil
     if not hasActiveLoot then
@@ -1178,12 +1192,9 @@ function ObisLootAddon:UpdateBossPanel()
     end
 end
 
----Lightweight update of scrollable rolls area only.
+---Update an open panel without opening it.
 ---Called on each incoming CHAT_MSG_SYSTEM roll message.
 function ObisLootAddon:RefreshRollDisplay()
-    -- For now, delegate to full rebuild. The scrollable area is rebuilt
-    -- efficiently since only the rolling item expands.
-    -- A future optimization could update only the roll scroll frame.
     if PanelFrame then
         self:UpdateBossPanel()
     end
@@ -1219,7 +1230,7 @@ function ObisLootAddon:ToggleBossPanel()
     contentWrapper:SetFullHeight(true)
     PanelFrame:AddChild(contentWrapper)
 
-    self:UpdateBossPanel()
+    self:RebuildBossPanel()
 end
 
 -- Aliases for backward compatibility during migration

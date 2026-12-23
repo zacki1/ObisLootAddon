@@ -113,6 +113,17 @@ test("an unknown winner does not break the panel", function()
     assert(#REPORTED == 0, tostring(REPORTED[1]))
 end)
 
+test("a burst of updates causes one rebuild", function()
+    MANAGER = false
+    rebuild()
+    local original, count = A.RebuildBossPanel, 0
+    A.RebuildBossPanel = function(self) count = count + 1; original(self) end
+    for _ = 1, 25 do A:UpdateBossPanel() end
+    flush()
+    A.RebuildBossPanel = original
+    assert(count == 1, count .. " rebuilds")
+end)
+
 -- NEXT TESTS
 
 print(string.format("\n=== Results: %d/%d passed, %d failed ===\n", passed, passed + failed, failed))
