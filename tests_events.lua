@@ -413,6 +413,19 @@ test("normal members can still send their own pre-roll", function()
     eq(A.lootPool[link(1)].preSelections[world.guids.Xara], "mainspec")
 end)
 
+-- ===================== Reset and prompts =====================
+print("\n=== Reset and prompts ===")
+
+test("reset is not undone by the next roster update", function()
+    A.currentId.raidId = nil
+    A:GROUP_ROSTER_UPDATE()
+    drop(link(1))
+    slash("reset")
+    A:GROUP_ROSTER_UPDATE()
+    eq(next(A.currentId.items), nil)
+    eq(A.currentId.roster[world.guids.Xara] ~= nil, true, "roster refilled")
+end)
+
 -- ===================== SUMMARY =====================
 print(string.format("\n=== Results: %d/%d passed, %d failed ===\n", passed, passed + failed, failed))
 if failed > 0 then os.exit(1) end

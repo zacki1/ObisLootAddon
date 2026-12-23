@@ -542,15 +542,20 @@ local function Commands(msg)
         ObisLootAddon:StartReroll()
 
     elseif cmd == "reset" then
+        ClearLootState()
         table.wipe(ObisLootCharDB.Ids)
         ObisLootAddon.currentId = {
             id = 0,
+            raidId = ObisLootAddon.currentId.raidId,
             items = {},
             rerollArchive = {},
             roster = {},
             dropOrder = {},
         }
-        ObisLootCharDB.Ids[0] = ObisLootAddon.currentId
+        -- Also replaces this week in History, otherwise it would be restored from there
+        ObisLootAddon:SaveId()
+        ObisLootAddon:GROUP_ROSTER_UPDATE()
+        ObisLootAddon:UpdateBossPanel()
 
     elseif cmd == "dump" then
         DevTools_Dump(ObisLootAddon.currentId)
