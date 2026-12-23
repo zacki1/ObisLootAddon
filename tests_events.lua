@@ -38,7 +38,7 @@ for _, c in pairs(RAID_CLASS_COLORS) do
     c.WrapTextInColorCode = function(_, text) return "|cff3fc7eb" .. text .. "|r" end
 end
 SendChatMessage = function(msg) table.insert(chat, msg) end
-RandomRoll = function() end
+RandomRoll = function(_, max) table.insert(world.rolled, max) end
 RollOnLoot = function() end
 GetInstanceInfo = function() return "Raid", world.instanceType, world.difficulty, "", 0, 0, false, world.instanceId end
 GetLootRollItemInfo = function() return 1, "Item", 1, 4 end
@@ -127,12 +127,13 @@ local function reset()
             Ymir = "Player-1-0000000C", ["Zäcki"] = "Player-1-0000000D",
         },
         uncached = {}, bag = {}, tradeSlots = {},
-        time = 1000, classes = {}, far = {}, inspected = {}, gear = {}, tooltip = {},
+        rolled = {}, time = 1000, classes = {}, far = {}, inspected = {}, gear = {}, tooltip = {},
     }
     ObisLootAddonDB = { MainRoster = {} }
     ObisLootCharDB = { isLootMaster = false, tokenHandling = false, autoPass = false, Ids = {}, History = {} }
     A.currentId = { id = 0, raidId = "W", items = {}, roster = {}, dropOrder = {} }
     ObisLootCharDB.Ids[0] = A.currentId
+    A.remoteRoll, A.rolledItem, A.invalidRolls = nil, nil, nil
     A.currentItem, A.lootPool, A.rerollArchive, A.lastBossName, A.pendingTrades = nil, {}, {}, "Boss", nil
 end
 
@@ -546,6 +547,146 @@ test("loot prompts appear only inside a raid instance", function()
     world.instanceType = "none"
     A:ZONE_CHANGED_NEW_AREA()
     eq(world.popup, nil)
+end)
+
+-- ===================== Roll flow =====================
+print("\n=== Roll flow ===")
+
+---A roll message from Xara, who is assist
+local function remote(kind, itemLink, guids)
+    world.raid[2].rank = 1
+    A:OnCommReceived("ObiLoot", { type = kind, raidId = "W", itemLink = itemLink, guids = guids }, "RAID", "Xara")
+end
+
+test("a saved choice rolls when the roll starts", function()
+    drop(link(1))
+    A:SetPreSelection(link(1), "offspec")
+    eq(#world.rolled, 0, "waits for the roll")
+    remote("ROLL_START", link(1))
+    eq(table.concat(world.rolled, ","), "50")
+end)
+
+test("a choice during the roll rolls at once and only once", function()
+    drop(link(1)); drop(link(2))
+    remote("ROLL_START", link(1))
+    eq(#world.rolled, 0)
+    A:SetPreSelection(link(1), "pass"); A:SetPreSelection(link(2), "mainspec")
+    eq(#world.rolled, 0, "pass and other items do not roll")
+    A:SetPreSelection(link(1), "transmog"); A:SetPreSelection(link(1), "mainspec")
+    eq(table.concat(world.rolled, ","), "10")
+    eq(A.lootPool[link(1)].preSelections[world.guids.Me], "transmog")
+end)
+
+test("the loot master's own choice rolls at once too", function()
+    drop(link(1)); A:StartLootRoll(link(1))
+    A:SetPreSelection(link(1), "mainspec")
+    eq(table.concat(world.rolled, ","), "100")
+end)
+
+test("the end of a remote roll allows choosing again", function()
+    drop(link(1)); remote("ROLL_START", link(1)); A:SetPreSelection(link(1), "mainspec")
+    A:HandleWinnersSync({ raidId = "W", itemLink = link(1), count = 1, gewinner = { winner("Xara") }, closed = true })
+    eq(A.remoteRoll, nil); eq(A.rolledItem, nil)
+end)
+
+test("only tied players reroll automatically", function()
+    drop(link(1)); A:SetPreSelection(link(1), "mainspec")
+    remote("ROLL_START", link(1))
+    remote("REROLL_START", link(1), { world.guids.Xara })
+    eq(#world.rolled, 1, "not tied")
+    remote("REROLL_START", link(1), { world.guids.Xara, world.guids.Me })
+    eq(#world.rolled, 2, "tied")
+end)
+
+test("a reroll without a draw is open for everybody", function()
+    drop(link(1)); A:StartLootRoll(link(1)); roll("Xara", 90)
+    A:StartReroll()
+    eq(sent[#sent].type, "ROLL_START"); eq(sent[#sent].guids, nil)
+end)
+
+test("the announcement explains the rolls", function()
+    drop(link(1)); A:StartLootRoll(link(1))
+    eq(chat[1], "Gewürfelt wird für: " .. link(1) .. " - MS: /roll 100, OS: /roll 50, TMog: /roll 10")
+end)
+
+test("ending a roll starts the next item, but not after a draw", function()
+    drop(link(1)); drop(link(2))
+    A:StartLootRoll(link(1)); roll("Xara", 90); roll("Ymir", 90)
+    A:StopAndStartNext()
+    eq(A.currentItem, link(1), "draw first")
+    A:StartReroll(); roll("Xara", 9); roll("Ymir", 8)
+    A:StopAndStartNext()
+    eq(A.currentItem, link(2)); eq(A:IsRolling(), true)
+    eq(A:GetNextItem(), nil)
+    A:StopAndStartNext()
+    eq(A.currentItem, nil)
+end)
+
+test("the countdown ends only its own roll", function()
+    tick()
+    drop(link(1)); drop(link(2))
+    A:StartLootRoll(link(1)); tick(); A:StartCountdown()
+    eq(A:IsCountdownRunning(), true)
+    A:StopCurrentRoll(); A:StartLootRoll(link(2))
+    tick()
+    eq(A.currentItem, link(2), "old countdown is ignored")
+    A:StartCountdown(); A:CancelCountdown(); tick()
+    eq(A.currentItem, link(2), "cancelled")
+    A:StartCountdown(); tick()
+    eq(A.currentItem, nil, "time is up")
+end)
+
+test("the result keeps the earlier wins", function()
+    A.currentId.items[link(9)] = { count = 1, rolls = {}, gewinner = { winner("Xara") } }
+    drop(link(1)); A:StartLootRoll(link(1)); roll("Xara", 90); roll("Ymir", 5)
+    A:StopCurrentRoll()
+    local item = A.currentId.items[link(1)]
+    eq(item.gewinner[1].player.name, "Ymir")
+    for _, r in ipairs(item.rolls) do eq(r.wins, r.player.name == "Xara" and 1 or 0) end
+    for _, r in ipairs(sent[#sent].rolls) do eq(r.wins, r.player.name == "Xara" and 1 or 0, "synced") end
+end)
+
+test("wrong ranges are noted until the player rolls correctly", function()
+    drop(link(1)); A:StartLootRoll(link(1))
+    A:CHAT_MSG_SYSTEM(nil, "Xara würfelt. Ergebnis: 7 (1-20)")
+    eq(A.invalidRolls[world.guids.Xara], 20)
+    eq(#A.currentId.items[link(1)].rolls, 0)
+    roll("Xara", 50)
+    eq(A.invalidRolls[world.guids.Xara], nil)
+end)
+
+test("players who joined after the drop neither count nor win", function()
+    local zaecki = table.remove(world.raid, 4)
+    drop(link(1))
+    table.insert(world.raid, zaecki)
+    local late = world.guids["Zäcki"]
+    A.lootPool[link(1)].preSelections[late] = "mainspec"
+    A.lootPool[link(1)].preSelections[world.guids.Xara] = "mainspec"
+    local function count(guid) local n = 0; for _, c in ipairs(A:GetCandidates(link(1))) do if c.guid == guid then n = n + 1 end end return n end
+    eq(count(late), 0); eq(count(world.guids.Xara), 1)
+    A:HandleFullSync({ raidId = "W", items = { [link(1)] = { count = 1, gewinner = {}, rolls = {} } } })
+    A:StartLootRoll(link(1)); roll("Zäcki", 99); roll("Xara", 5)
+    eq(A.invalidRolls[late], false)
+    A:StopCurrentRoll()
+    eq(A.currentId.items[link(1)].gewinner[1].player.name, "Xara")
+    slash("post Manuell")
+    roll("Zäcki", 99)
+    eq(#A.currentId.items.Manuell.rolls, 1, "manual posts are open to all")
+end)
+
+test("a winner opening the trade gets the items of the loot master", function()
+    A.currentId.items[link(1)] = { count = 1, rolls = {}, gewinner = { winner("Xara") } }
+    world.bag = { { hyperlink = link(1) } }
+    world.tradePartner = "Xara"
+    A:TRADE_SHOW()
+    eq(#world.tradeSlots, 0, "only for the loot master")
+    ObisLootCharDB.isLootMaster = true
+    world.tradePartner = "Ymir"; A:TRADE_SHOW()
+    eq(#world.tradeSlots, 0, "not a winner")
+    world.tradePartner = "Xara"; A:TRADE_SHOW()
+    eq(world.tradeSlots[1], link(1))
+    A:UI_INFO_MESSAGE(nil, 0, ERR_TRADE_COMPLETE)
+    eq(A:IsTraded(link(1), world.guids.Xara), true)
 end)
 
 -- ===================== Debug mode =====================

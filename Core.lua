@@ -30,6 +30,47 @@ function Core.ParseRollText(text, pattern)
     }
 end
 
+---The game only allows trading an item to players who were there when it dropped.
+---@param playerGuid string
+---@param itemData item?
+---@return boolean true too if nobody recorded the drop, e.g. for manual posts
+function Core.WasPresent(playerGuid, itemData)
+    local present = itemData and itemData.present
+    return not present or present[playerGuid] == true
+end
+
+---Roll with a range that does not belong to any tier, e.g. /roll 20.
+---@param text string
+---@param pattern string
+---@return string? name, integer? max
+function Core.ParseInvalidRoll(text, pattern)
+    local name, _, max = string.match(text or "", pattern)
+    max = tonumber(max)
+    if not name or Core.ROLL_TIERS[max] then return nil end
+    return name, max
+end
+
+---Item to roll after the current one: the rest of the same boss in drop order,
+---then the newest boss with open items.
+---@param dropOrder string[]
+---@param bossOf fun(itemLink: string): string?
+---@param isPending fun(itemLink: string): boolean
+---@param currentItem string
+---@return string? itemLink
+function Core.FindNextItem(dropOrder, bossOf, isPending, currentItem)
+    local function firstOf(boss)
+        for _, link in ipairs(dropOrder) do
+            if link ~= currentItem and isPending(link) and bossOf(link) == boss then return link end
+        end
+    end
+    local sameBoss = firstOf(bossOf(currentItem))
+    if sameBoss then return sameBoss end
+    for i = #dropOrder, 1, -1 do
+        local link = dropOrder[i]
+        if link ~= currentItem and isPending(link) then return firstOf(bossOf(link)) end
+    end
+end
+
 ---Sort for rollArt (descending tier), then main > alt, then roll value (descending)
 ---@param left roll
 ---@param right roll

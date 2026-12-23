@@ -63,7 +63,7 @@ When `tokenHandling` is enabled, prior win counts are tracked separately for tok
 
 ### Sync Protocol (AceComm)
 
-Payload types: `WINNERS`, `FULL_SYNC`, `SYNC_REQUEST`, `PRE_ROLL`, `PRE_ROLL_SYNC`, `ROLL_START`, `LOOT_MASTER`. Only managers broadcast winners/full syncs; any player broadcasts their own pre-roll selection.
+Payload types: `WINNERS`, `FULL_SYNC`, `SYNC_REQUEST`, `PRE_ROLL`, `PRE_ROLL_SYNC`, `ROLL_START`, `REROLL_START`, `LOOT_MASTER`. Only managers broadcast winners/full syncs; any player broadcasts their own pre-roll selection.
 
 ### Tests
 

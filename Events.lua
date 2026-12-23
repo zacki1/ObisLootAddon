@@ -26,27 +26,91 @@ function ObisLootAddon:IsManager()
     return IsPlayerManager() or ObisLootCharDB.isLootMaster
 end
 
+local COUNTDOWN_SECONDS = 10
+local countdown = nil  -- token of the running countdown
+
 ---Stop the current roll: determine winners, save, clean up state.
 ---On a draw, keeps the item active so `/ola reroll` can be used.
+---@return "resolved"|"draw"|"error"|nil status nil if no roll was running
 function ObisLootAddon:StopCurrentRoll()
     if not self.currentItem or not self.currentId.items[self.currentItem] then
         self:Print("Es läuft kein Roll.")
         return
     end
+    countdown = nil
+    self.invalidRolls = {}
     local status = self:ErgebnisseAusgeben()
     self:SaveId()
     if status == "draw" then
         -- Draw: leave item active for reroll; keep CHAT_MSG_SYSTEM registered
         self:UpdateBossPanel(true)
-        return
+        return status
     end
     self:UnregisterEvent("CHAT_MSG_SYSTEM")
     local stoppedItem = self.currentItem
     self.currentItem = nil
     self:RemoveFromLootPool(stoppedItem)
+    return status
+end
+
+---The item "Beenden & nächstes Item" would start.
+---@return string? itemLink
+function ObisLootAddon:GetNextItem()
+    if not self.currentItem then return nil end
+    local items = self.currentId.items
+    return Core.FindNextItem(self.currentId.dropOrder or {},
+        function(link) return items[link] and items[link].bossName end,
+        function(link) return self.lootPool[link] ~= nil and items[link] ~= nil end,
+        self.currentItem)
+end
+
+---End the current roll and start the next item. A draw has to be rerolled first.
+function ObisLootAddon:StopAndStartNext()
+    local nextItem = self:GetNextItem()
+    local status = self:StopCurrentRoll()
+    if nextItem and status and status ~= "draw" then self:StartLootRoll(nextItem) end
+end
+
+---@return boolean
+function ObisLootAddon:IsCountdownRunning()
+    return countdown ~= nil
+end
+
+---Announce the end of the roll in raid chat and end it when the time is up.
+function ObisLootAddon:StartCountdown()
+    if not self:IsManager() or not self:IsRolling() or countdown then return end
+    local token, itemLink = {}, self.currentItem
+    countdown = token
+    SendChatMessage("Noch " .. COUNTDOWN_SECONDS .. " Sekunden für: " .. itemLink, "RAID")
+    C_Timer.After(COUNTDOWN_SECONDS, function()
+        if countdown == token and self:IsRolling() and self.currentItem == itemLink then self:StopCurrentRoll() end
+    end)
+    self:UpdateBossPanel(true)
+end
+
+function ObisLootAddon:CancelCountdown()
+    if not countdown then return end
+    countdown = nil
+    SendChatMessage("Countdown abgebrochen, der Roll läuft weiter.", "RAID")
+    self:UpdateBossPanel(true)
 end
 
 local CHAT_LIMIT = 255
+
+---Send a text about an item to the raid. Item links alone can take most of the
+---limit of a message, so the rest only goes into the same message if it fits.
+---@param head string
+---@param rest string[] messages after the head
+---@param separator string
+function ObisLootAddon:SendRaidText(head, rest, separator)
+    if #rest == 1 and #head + #separator + #rest[1] <= CHAT_LIMIT then
+        SendChatMessage(head .. separator .. rest[1], "RAID")
+        return
+    end
+    SendChatMessage(head, "RAID")
+    for _, message in ipairs(rest) do SendChatMessage(message, "RAID") end
+end
+
 local REMINDER_COOLDOWN = 10
 local lastReminder = -REMINDER_COOLDOWN
 
@@ -74,17 +138,7 @@ function ObisLootAddon:RemindCandidates()
         return
     end
     lastReminder = GetTime()
-    -- One message if it fits, item links alone can take most of the limit
-    local text = "Mögliches Upgrade " .. self.currentItem .. ": "
-    local messages = Core.PackNames(names, CHAT_LIMIT)
-    if #messages == 1 and #text + #messages[1] <= CHAT_LIMIT then
-        messages[1] = text .. messages[1]
-    else
-        table.insert(messages, 1, text)
-    end
-    for _, message in ipairs(messages) do
-        SendChatMessage(message, "RAID")
-    end
+    self:SendRaidText("Mögliches Upgrade " .. self.currentItem, Core.PackNames(names, CHAT_LIMIT), ": ")
 end
 
 ---Parse a roll system message and resolve the player
@@ -110,6 +164,7 @@ function ObisLootAddon:StartReroll()
         self:Print("Kein aktives Item für Reroll.")
         return
     end
+    countdown = nil
     SendChatMessage("Reroll für: " .. itemLink, "RAID")
     local origItem = self.currentId.items[itemLink]
     self.rerollArchive[itemLink] = origItem
@@ -122,10 +177,34 @@ function ObisLootAddon:StartReroll()
         difficulty = origItem.difficulty,
         variants = origItem.variants,
         traded = origItem.traded,
+        present = origItem.present,
         rerollCandidates = origItem.drawCandidates or origItem.rerollCandidates,
     }
     self:RegisterEvent("CHAT_MSG_SYSTEM")
+    self.invalidRolls = {}
+
+    -- Let the tied players roll their choice again, including ourselves
+    local tied = self.currentId.items[itemLink].rerollCandidates
+    self:BroadcastRollStart(itemLink, tied)
+    self.rolledItem = nil
+    if tied and not Core.IsRerollEligible(UnitGUID("player"), tied) then self.rolledItem = itemLink end
+    self:ExecuteAutoRoll(itemLink)
     self:UpdateBossPanel()
+end
+
+---Only count wins of the same category if set tokens are handled separately.
+---@param itemData item
+---@return boolean? isToken
+local function GetTokenFilter(itemData)
+    if ObisLootCharDB.tokenHandling then return itemData.isToken end
+end
+
+---Earlier wins of a player that count for this roll.
+---@param roll roll
+---@param itemData item
+---@return integer
+function ObisLootAddon:GetWins(roll, itemData)
+    return Core.GetCountWins(roll.player.guid, roll.rollArt, self.currentId.items, GetTokenFilter(itemData))
 end
 
 ---Announce winners in raid chat and store results.
@@ -133,10 +212,9 @@ end
 function ObisLootAddon:ErgebnisseAusgeben()
     local itemData = self.currentId.items[self.currentItem]
     table.sort(itemData.rolls, Core.SortRolls)
-    local tokenFilter = nil
-    if ObisLootCharDB.tokenHandling and itemData.isToken ~= nil then
-        tokenFilter = itemData.isToken
-    end
+    local tokenFilter = GetTokenFilter(itemData)
+    -- Keep the wins at this moment, they explain the result later
+    for _, roll in ipairs(itemData.rolls) do roll.wins = self:GetWins(roll, itemData) end
     -- Copies already awarded (e.g. certain winners of a drawn roll) stay awarded
     local openCount = itemData.count - #itemData.gewinner
     local neueGewinner, tied = Core.ErmittleGewinner(itemData.rolls, openCount, self.currentId.items, tokenFilter)
@@ -273,6 +351,9 @@ function ObisLootAddon:START_LOOT_ROLL(_, rollID)
         table.insert(existing.variants, variant)
         self:Print("Boss-Loot erkannt: " .. itemLink .. " x" .. existing.count)
     end
+    -- Only these players can receive the item in a trade
+    items[key].present = {}
+    for _, member in ipairs(self:GetRaidMembers()) do items[key].present[member.guid] = true end
     self:SaveId()
 
     -- Delegate to LootManager for classification, auto-action, and loot pool
@@ -292,6 +373,11 @@ end
 
 ---Loot is distributed between fights: hide the panel during a boss fight
 function ObisLootAddon:ENCOUNTER_START()
+    if countdown then
+        -- Nobody rolls during a fight
+        countdown = nil
+        self:Print("Countdown abgebrochen: Bosskampf gestartet.")
+    end
     self:HidePanelForFight()
 end
 
@@ -305,13 +391,29 @@ function ObisLootAddon:ENCOUNTER_END(_, _, encounterName, _, _, success)
     self:RestorePanelAfterFight()
 end
 
+---Remember a roll with a wrong range, so the loot master can tell the player.
+---@param msg string
+---@param itemData item
+function ObisLootAddon:NoteInvalidRoll(msg, itemData)
+    local name, max = Core.ParseInvalidRoll(msg, self.ROLL_PATTERN)
+    local player = name and not itemData.drawCandidates and self:GetPlayer(name)
+    if not player or Core.HasAlreadyRolled(player.guid, itemData.rolls) then return end
+    if itemData.rerollCandidates and not Core.IsRerollEligible(player.guid, itemData.rerollCandidates) then return end
+    self.invalidRolls = self.invalidRolls or {}
+    self.invalidRolls[player.guid] = max
+    self:UpdateRollDisplay()
+end
+
 ---Process incoming roll system messages
 function ObisLootAddon:CHAT_MSG_SYSTEM(event, msg)
-    local roll = ParseRollMessage(msg)
-    if not roll then return end
-
     local itemData = self.currentId.items[self.currentItem]
     if not itemData then return end
+
+    local roll = ParseRollMessage(msg)
+    if not roll then
+        self:NoteInvalidRoll(msg, itemData)
+        return
+    end
 
     if Core.HasAlreadyRolled(roll.player.guid, itemData.rolls) then return end
 
@@ -321,7 +423,15 @@ function ObisLootAddon:CHAT_MSG_SYSTEM(event, msg)
     if itemData.rerollCandidates and
         not Core.IsRerollEligible(roll.player.guid, itemData.rerollCandidates) then return end
 
+    if not Core.WasPresent(roll.player.guid, itemData) then
+        self.invalidRolls = self.invalidRolls or {}
+        self.invalidRolls[roll.player.guid] = false
+        self:UpdateRollDisplay()
+        return
+    end
+
     table.insert(itemData.rolls, roll)
+    if self.invalidRolls then self.invalidRolls[roll.player.guid] = nil end
     self:UpdateRollDisplay()
 end
 
@@ -428,6 +538,8 @@ end
 
 ---Drop all state of the running loot cycle (pending items, active roll, rerolls).
 local function ClearLootState()
+    countdown = nil
+    ObisLootAddon.remoteRoll, ObisLootAddon.rolledItem = nil, nil
     if not next(ObisLootAddon.lootPool) and not ObisLootAddon.currentItem then return end
     table.wipe(ObisLootAddon.lootPool)
     table.wipe(ObisLootAddon.rerollArchive)

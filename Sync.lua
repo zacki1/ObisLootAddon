@@ -21,6 +21,7 @@ local function SlimRolls(rolls)
             rollArt = roll.rollArt,
             variantLink = roll.variantLink,
             traded = roll.traded,
+            wins = roll.wins,
         }
     end
     return slim
@@ -121,16 +122,26 @@ end
 ---Broadcast a roll start signal to the raid (manager-only).
 ---Triggers auto-roll execution on all clients.
 ---@param itemLink string
-function ObisLootAddon:BroadcastRollStart(itemLink)
+---@param tied roll[]? Reroll: only these players may roll
+function ObisLootAddon:BroadcastRollStart(itemLink, tied)
     if not IsInRaid() then return end
     if not self:IsManager() then return end
     if not self.currentId.raidId then return end
 
+    local itemData = self.currentId.items[itemLink] or {}
     local payload = {
         type = "ROLL_START",
         raidId = self.currentId.raidId,
         itemLink = itemLink,
+        bossName = itemData.bossName,
+        difficulty = itemData.difficulty,
     }
+    if tied then
+        -- An own type: older versions would let everybody roll again
+        payload.type = "REROLL_START"
+        payload.guids = {}
+        for i, roll in ipairs(tied) do payload.guids[i] = roll.player.guid end
+    end
     self:SendSyncMessage(payload)
 end
 
@@ -186,6 +197,7 @@ local MANAGER_ONLY = {
     WINNERS = true,
     FULL_SYNC = true,
     ROLL_START = true,
+    REROLL_START = true,
     PRE_ROLL_SYNC = true,
     LOOT_MASTER = true,
 }
@@ -230,7 +242,7 @@ function ObisLootAddon:OnCommReceived(prefix, message, distribution, sender)
         self:HandleSyncRequest(payload)
     elseif payload.type == "PRE_ROLL" then
         self:HandlePreRoll(payload, sender)
-    elseif payload.type == "ROLL_START" then
+    elseif payload.type == "ROLL_START" or payload.type == "REROLL_START" then
         self:HandleRollStart(payload)
     elseif payload.type == "PRE_ROLL_SYNC" then
         self:HandlePreRollSync(payload)
@@ -239,24 +251,24 @@ function ObisLootAddon:OnCommReceived(prefix, message, distribution, sender)
     end
 end
 
+---Local key of an item from a message: the exact link, or a variant of the same
+---boss kill if the local entry was stored under a different variant's link.
+---@param payload {itemLink: string, bossName: string?, difficulty: integer?}
+---@return string? key nil if the item is unknown
+function ObisLootAddon:FindLocalKey(payload)
+    if self.currentId.items[payload.itemLink] then return payload.itemLink end
+    return Core.FindGroupKey(Core.ExtractItemID(payload.itemLink),
+        self.currentId.items, payload.bossName, payload.difficulty)
+end
+
 ---Merge a single item's winner data from a manager.
 ---@param payload syncWinnersPayload
 function ObisLootAddon:HandleWinnersSync(payload)
     if not self.currentId.raidId then return end
     if payload.raidId ~= self.currentId.raidId then return end
 
-    -- Look up by exact link first, then by variant of the same boss kill, in
-    -- case the local entry was stored under a different variant's link.
-    local localKey = payload.itemLink
+    local localKey = self:FindLocalKey(payload) or payload.itemLink
     local itemData = self.currentId.items[localKey]
-    if not itemData then
-        local variantKey = Core.FindGroupKey(Core.ExtractItemID(payload.itemLink),
-            self.currentId.items, payload.bossName, payload.difficulty)
-        if variantKey then
-            localKey = variantKey
-            itemData = self.currentId.items[variantKey]
-        end
-    end
 
     if not itemData then
         self.currentId.items[payload.itemLink] = {
@@ -286,6 +298,7 @@ function ObisLootAddon:HandleWinnersSync(payload)
     if payload.closed or #payload.gewinner >= (payload.count or 1) then
         self.lootPool[localKey] = nil
         self.lootPool[payload.itemLink] = nil
+        if self.remoteRoll == localKey then self.remoteRoll, self.rolledItem = nil, nil end
     end
     self:SaveId()
     self:UpdateRollDisplay()
@@ -305,9 +318,12 @@ function ObisLootAddon:HandleFullSync(payload)
             self.currentId.items[itemLink].gewinner = itemData.gewinner
             self.currentId.items[itemLink].traded = itemData.traded
         else
+            local known = self.currentId.items[itemLink]
+            itemData.present = known and known.present  -- not part of the sync
             self.currentId.items[itemLink] = itemData
             if #itemData.gewinner >= (itemData.count or 1) then
                 self.lootPool[itemLink] = nil
+                if self.remoteRoll == itemLink then self.remoteRoll, self.rolledItem = nil, nil end
             end
         end
     end
@@ -368,23 +384,36 @@ function ObisLootAddon:HandlePreRoll(payload, sender)
     self:UpdatePreSelection(payload.itemLink)
 end
 
----Handle roll start signal from a manager — execute auto-roll.
+---Handle the start of a roll or reroll by a manager: roll the saved choice.
 ---@param payload rollStartPayload
 function ObisLootAddon:HandleRollStart(payload)
     if not self.currentId.raidId then return end
     if payload.raidId ~= self.currentId.raidId then return end
 
-    -- Add to local loot pool if not already there (e.g. manual /ola post)
-    if not self.lootPool[payload.itemLink] then
-        self.lootPool[payload.itemLink] = {
+    local itemLink = self:FindLocalKey(payload)
+    if not itemLink then
+        -- Not dropped here, e.g. a manual /ola post
+        itemLink = payload.itemLink
+        self.currentId.items[itemLink] = { count = 1, gewinner = {}, rolls = {}, bossName = payload.bossName, difficulty = payload.difficulty }
+        self:AppendDropOrder(itemLink)
+    end
+    if not self.lootPool[itemLink] then
+        self.lootPool[itemLink] = {
             rollIDs = {},
             count = 1,
             preSelections = {},
         }
     end
-    self:UpdateLootPopup()
 
-    self:ExecuteAutoRoll(payload.itemLink)
+    self.remoteRoll, self.rolledItem = itemLink, nil
+    if payload.guids then
+        local isTied = false
+        for _, guid in ipairs(payload.guids) do isTied = isTied or guid == UnitGUID("player") end
+        -- The roll of the others stands
+        if not isTied then self.rolledItem = itemLink end
+    end
+    self:ExecuteAutoRoll(itemLink)
+    self:UpdateLootPopup()
 end
 
 ---Handle full pre-roll sync from raid leader.

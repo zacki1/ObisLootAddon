@@ -25,6 +25,7 @@
 ---@field bossName string?          -- encounter name from ENCOUNTER_END
 ---@field difficulty integer?       -- instance difficulty the item dropped on
 ---@field variants itemVariant[]?   -- variant links when grouped (nil for single items)
+---@field present {[string]: boolean}? -- guids of the raid members at the drop, local only
 
 ---@class itemDict<itemLink, itemroll>: { [string]: itemRoll}
 
@@ -92,9 +93,12 @@
 ---@field selection string
 
 ---@class rollStartPayload
----@field type "ROLL_START"
+---@field type "ROLL_START"|"REROLL_START"
 ---@field raidId string
 ---@field itemLink string
+---@field bossName string?
+---@field difficulty integer?
+---@field guids string[]?            -- REROLL_START: the tied players
 
 ---@class preRollSyncPayload
 ---@field type "PRE_ROLL_SYNC"

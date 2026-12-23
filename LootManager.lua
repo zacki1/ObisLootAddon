@@ -86,17 +86,25 @@ function ObisLootAddon:RemoveFromLootPool(itemLink)
     self:UpdateLootPopup()
 end
 
----Set a pre-selection for the local player and broadcast it.
+---Choose a roll for the local player and broadcast it. Rolls at once if the item
+---is being rolled, otherwise as soon as its roll starts.
 ---@param itemLink string
 ---@param selection string "mainspec"|"offspec"|"transmog"|"pass"
 function ObisLootAddon:SetPreSelection(itemLink, selection)
     if not self.lootPool[itemLink] then return end
+    if self.rolledItem == itemLink then
+        self:Print("Du hast für dieses Item bereits gewürfelt.")
+        return
+    end
 
     local myGuid = UnitGUID("player")
     self.lootPool[itemLink].preSelections[myGuid] = selection
 
     -- Broadcast to raid
     self:BroadcastPreRoll(itemLink, myGuid, UnitName("player"), selection)
+
+    -- The roll is already running: roll now. Otherwise the choice waits for it.
+    if self:GetRollingItem() == itemLink then self:ExecuteAutoRoll(itemLink) end
 
     self:UpdatePreSelection(itemLink)
 end
@@ -106,7 +114,7 @@ end
 ---@param itemLink string
 function ObisLootAddon:ExecuteAutoRoll(itemLink)
     local poolEntry = self.lootPool[itemLink]
-    if not poolEntry then return end
+    if not poolEntry or self.rolledItem == itemLink then return end
 
     local myGuid = UnitGUID("player")
     local selection = poolEntry.preSelections[myGuid]
@@ -114,6 +122,7 @@ function ObisLootAddon:ExecuteAutoRoll(itemLink)
 
     local max = Core.ROLL_TIERS[selection]
     if max then
+        self.rolledItem = itemLink
         RandomRoll(1, max)
     end
 end
@@ -124,6 +133,13 @@ function ObisLootAddon:IsRolling()
     if not self.currentItem then return false end
     local itemData = self.currentId.items[self.currentItem]
     return not (itemData and itemData.drawCandidates)
+end
+
+---The item being rolled right now, also if another player runs the roll.
+---@return string? itemLink
+function ObisLootAddon:GetRollingItem()
+    if self:IsRolling() then return self.currentItem end
+    return self.remoteRoll
 end
 
 ---Rolls in chat do not name the item, so only one roll can run at a time.
@@ -147,6 +163,8 @@ function ObisLootAddon:StartLootRoll(itemLink)
 
     -- Set up item in currentId.items for roll tracking
     self.currentItem = itemLink
+    self.remoteRoll, self.rolledItem = nil, nil
+    self.invalidRolls = {}
     if not self.currentId.items[itemLink] then
         local isToken = self.lootPool[itemLink].isToken or false
         self.currentId.items[itemLink] = { count = count, gewinner = {}, rolls = {}, isToken = isToken, bossName = self.lastBossName }
@@ -164,7 +182,8 @@ function ObisLootAddon:StartLootRoll(itemLink)
     -- Post in raid chat and local notification
     self:Print("Roll gestartet: " .. itemLink)
     if IsInRaid() then
-        SendChatMessage("Gewürfelt wird für: " .. itemLink, "RAID")
+        self:SendRaidText("Gewürfelt wird für: " .. itemLink, { ("MS: /roll %d, OS: /roll %d, TMog: /roll %d"):format(
+            Core.ROLL_TIERS.mainspec, Core.ROLL_TIERS.offspec, Core.ROLL_TIERS.transmog) }, " - ")
     end
 
     -- Register for roll messages

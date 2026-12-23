@@ -195,6 +195,10 @@ function ObisLootAddon:GetCandidates(itemLink)
         for guid, player in pairs(self.currentId.roster) do members[guid] = player.class end
     end
 
+    for guid in pairs(members) do
+        if not Core.WasPresent(guid, itemData) then members[guid] = nil end
+    end
+
     local _, _, _, equipLoc = C_Item.GetItemInfoInstant(itemLink)
     local drop = GetLevels(itemLink)
     return Core.FindCandidates(members, poolEntry and poolEntry.preSelections or {}, function(guid, class)

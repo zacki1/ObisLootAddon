@@ -42,14 +42,16 @@ function ObisLootAddon:IsInTradeRange(playerName)
 end
 
 ---Find all untraded items won by a specific player.
----@param winnerName string
+---@param winnerName string?
+---@param winnerGuid string? used instead of the name
 ---@return pendingTradeEntry[]
-function ObisLootAddon:GetUntradedItemsForWinner(winnerName)
+function ObisLootAddon:GetUntradedItemsForWinner(winnerName, winnerGuid)
     local result = {}
     for groupKey, itemData in pairs(self.currentId.items) do
         if itemData.gewinner then
             for _, winner in ipairs(itemData.gewinner) do
-                if winner.player.name == winnerName then
+                if winnerGuid and winner.player.guid == winnerGuid
+                    or not winnerGuid and winner.player.name == winnerName then
                     if not self:IsTraded(groupKey, winner.player.guid, winner) then
                         table.insert(result, {
                             groupKey    = groupKey,
@@ -169,15 +171,29 @@ function ObisLootAddon:IsTraded(itemLink, winnerGuid, winner)
     return itemData.traded[winnerGuid] ~= nil
 end
 
+---Items for a winner who opened the trade window themselves. Only the loot master
+---has the raid loot, for others an own item could be placed by mistake.
+---@return table? pendingTrades
+function ObisLootAddon:PrepareTradeForPartner()
+    if not ObisLootCharDB.isLootMaster or InCombatLockdown() then return nil end
+    local guid = UnitGUID("NPC")
+    if not guid then return nil end
+    local items = {}
+    for _, entry in ipairs(self:GetUntradedItemsForWinner(nil, guid)) do
+        if #items < 6 and self:FindItemInBags(entry.variantLink) then table.insert(items, entry) end
+    end
+    if #items == 0 then return nil end
+    return { winnerName = UnitName("NPC"), winnerGuid = guid, items = items }
+end
+
 -- Trade events
 function ObisLootAddon:TRADE_SHOW()
     local pending = self.pendingTrades
-    if not pending then return end
-    if UnitGUID("NPC") ~= pending.winnerGuid then
+    if pending and UnitGUID("NPC") ~= pending.winnerGuid then
         self:Print("Trade-Fenster ist mit " .. (UnitName("NPC") or "?") .. " offen, nicht " .. pending.winnerName)
-        self.pendingTrades = nil
-        return
+        pending = nil
     end
+    self.pendingTrades = pending or self:PrepareTradeForPartner()
     self:PlaceTradeItem()
 end
 

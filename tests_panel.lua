@@ -49,6 +49,7 @@ A={Interface={},Player={},lootPool={},rerollArchive={},currentId={id=0,raidId="W
 ObisLootAddon=A; A.IsManager=function() return MANAGER end; A.IsTraded=function()end; A.IsInTradeRange=function()end; A.SaveId=function()end
 A.GetCandidates=function() return CANDIDATES or {} end
 A.GetReminderNames=function() return REMIND or {} end
+A.GetWins=function() return WINS or 0 end; A.IsCountdownRunning=function() return false end; A.GetNextItem=function() return NEXT end
 A.IsRolling=function(self) local d=self.currentItem and self.currentId.items[self.currentItem]; return self.currentItem~=nil and not (d and d.drawCandidates) end
 A.Core=dofile("Core.lua"); loadfile("player.lua")("x",{}) ; dofile("UIHelpers.lua"); dofile("BossLootPanel.lua")
 function A:GetMemberListOfCurrentId()
@@ -176,6 +177,9 @@ test("a running roll names who is missing and blocks other rolls", function()
     A.currentId.items[rolling].gewinner, A.currentId.items[rolling].rolls = {}, {}
     A.lootPool[other] = { rollIDs = {}, count = 1, preSelections = {} }
     A.currentItem = rolling
+    A.lootPool[rolling] = { rollIDs = {}, count = 1, preSelections = {} }
+    A.currentId.items[rolling].rolls = { { player = A:GetPlayer(g(1)), roll = 85, rollArt = "mainspec" } }
+    WINS, NEXT, A.invalidRolls = 1, other, { [g(2)] = 20, [g(3)] = false }
     CANDIDATES, REMIND = { { guid = g(1) }, { guid = g(2), unknown = true } }, { "x" }
     local texts, disabled = {}, {}
     local function walk(widget)
@@ -194,9 +198,16 @@ test("a running roll names who is missing and blocks other rolls", function()
     walk(root)
     local all = table.concat(texts, "~")
     A.currentItem, A.lootPool[other], CANDIDATES, REMIND = nil, nil, nil, nil
+    A.lootPool[rolling], WINS, NEXT, A.invalidRolls = nil, nil, nil, nil
     A.currentId.items[rolling].gewinner, A.currentId.items[rolling].rolls = winners, rolls
     rebuild()
-    assert(all:find("0 von 2 möglichen gewürfelt", 1, true), all)
+    assert(all:find("1 von 2 möglichen gewürfelt", 1, true), all)
+    assert(all:find("1 Gewinn", 1, true), "earlier wins")
+    assert(all:find("(1-20)", 1, true), "wrong range")
+    assert(all:find("Beim Drop nicht dabei", 1, true), "late joiner")
+    assert(all:find("Beenden & nächstes Item", 1, true), "next item")
+    assert(all:find("Noch 10 Sekunden", 1, true), "countdown")
+    assert(#REPORTED == 0, tostring(REPORTED[1]))
     assert(all:find("Im Chat erinnern", 1, true), "reminder")
     assert(all:find("2 möglich", 1, true), "count in the pending row")
     assert(disabled["Roll"] == true, "other rolls are blocked")
