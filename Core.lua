@@ -49,7 +49,7 @@ end
 ---@param right player
 ---@return boolean
 function Core.SortRoster(left, right)
-    return string.lower(left.name) < string.lower(right.name)
+    return string.lower(left.name or "") < string.lower(right.name or "")
 end
 
 ---Count how many items a player has won in a given tier.

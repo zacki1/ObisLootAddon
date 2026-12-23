@@ -337,6 +337,14 @@ test("roster update stores raid members", function()
     eq(A.currentId.roster[world.guids["Zäcki"]].name, "Zäcki")
 end)
 
+test("member list is keyed by guid and sorted by name", function()
+    A:GROUP_ROSTER_UPDATE()
+    local list, order = A:GetMemberListOfCurrentId()
+    eq(#order, 4)
+    eq(order[1], world.guids.Me); eq(order[4], world.guids["Zäcki"])
+    eq(list[order[4]], "|cff3fc7ebZäcki|r")
+end)
+
 -- ===================== SUMMARY =====================
 print(string.format("\n=== Results: %d/%d passed, %d failed ===\n", passed, passed + failed, failed))
 if failed > 0 then os.exit(1) end

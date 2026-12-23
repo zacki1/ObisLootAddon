@@ -458,15 +458,21 @@ function ObisLootAddon:AddToCurrentId(player)
     end
 end
 
----Get colored names of all players in current ID
----@return string[]
-function ObisLootAddon:GetMemberNamesOfCurrentId()
-    local names = {}
-    for _, player in pairs(self.currentId.roster) do
-        player = self:GetPlayer(player.guid)
-        table.insert(names, player:GetColoredName())
+---Get all players of the current ID as dropdown data, sorted by name.
+---@return {[string]: string} list guid -> colored name
+---@return string[] order guids
+function ObisLootAddon:GetMemberListOfCurrentId()
+    local players = {}
+    for guid, player in pairs(self.currentId.roster) do
+        table.insert(players, self:GetPlayer(guid, player))
     end
-    return Core.SortColoredNames(names)
+    table.sort(players, Core.SortRoster)
+    local list, order = {}, {}
+    for i, player in ipairs(players) do
+        list[player.guid] = player:GetColoredName()
+        order[i] = player.guid
+    end
+    return list, order
 end
 
 ---Print roll list to raid chat

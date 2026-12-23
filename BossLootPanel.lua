@@ -494,23 +494,18 @@ local function CreateResolvedRow(itemLink, winner, itemData, isCurrent, copyLabe
 
     if isManager and isCurrent then
         -- Editable winner dropdown
-        local names = ObisLootAddon:GetMemberNamesOfCurrentId()
+        local names, nameOrder = ObisLootAddon:GetMemberListOfCurrentId()
         local playerDD = AceGUI:Create("Dropdown") --[[@as AceGUIDropdown]]
         playerDD:SetRelativeWidth(0.22)
-        playerDD:SetUserData("item", itemLink)
-        playerDD:SetUserData("winner", winner)
         playerDD:SetText(coloredName)
-        playerDD:SetList(names)
-        playerDD:SetCallback("OnValueChanged", function(widget, _, index)
-            local item = widget:GetUserData("item")
-            local gew = widget:GetUserData("winner")
-            for _, w in pairs(ObisLootCharDB.Ids[0].items[item].gewinner) do
-                if w.player.guid == gew.player.guid then
-                    w.player = ObisLootAddon:GetPlayer(widget.list[index])
-                end
-            end
+        playerDD:SetList(names, nameOrder)
+        playerDD:SetCallback("OnValueChanged", function(_, _, guid)
+            local newPlayer = ObisLootAddon:GetPlayer(guid)
+            if not newPlayer then return end
+            winner.player = newPlayer
+            winner.traded = nil
             ObisLootAddon:SaveId()
-            ObisLootAddon:BroadcastWinners(item)
+            ObisLootAddon:BroadcastWinners(itemLink)
             ObisLootAddon:UpdateBossPanel()
         end)
 
@@ -519,7 +514,7 @@ local function CreateResolvedRow(itemLink, winner, itemData, isCurrent, copyLabe
         playerDD.button:HookScript("OnClick", function()
 ---@diagnostic disable-next-line: undefined-field
             if playerDD.pullout then
-                local listHeight = #names * 24 + 16
+                local listHeight = #nameOrder * 24 + 16
 ---@diagnostic disable-next-line: invisible
                 local frameHeight = PanelFrame.frame:GetHeight()
 ---@diagnostic disable-next-line: undefined-field
@@ -531,8 +526,6 @@ local function CreateResolvedRow(itemLink, winner, itemData, isCurrent, copyLabe
         -- Roll art dropdown
         local rollArtDD = AceGUI:Create("Dropdown") --[[@as AceGUIDropdown]]
         rollArtDD:SetRelativeWidth(0.12)
-        rollArtDD:SetUserData("item", itemLink)
-        rollArtDD:SetUserData("winner", winner)
         rollArtDD:SetList(ROLL_ART_LABELS)
         for i, art in ipairs(ROLL_ART_LIST) do
             if art == winner.rollArt then
@@ -540,16 +533,10 @@ local function CreateResolvedRow(itemLink, winner, itemData, isCurrent, copyLabe
                 break
             end
         end
-        rollArtDD:SetCallback("OnValueChanged", function(widget, _, index)
-            local item = widget:GetUserData("item")
-            local gew = widget:GetUserData("winner")
-            for _, w in pairs(ObisLootCharDB.Ids[0].items[item].gewinner) do
-                if w.player.guid == gew.player.guid then
-                    w.rollArt = ROLL_ART_LIST[index]
-                end
-            end
+        rollArtDD:SetCallback("OnValueChanged", function(_, _, index)
+            winner.rollArt = ROLL_ART_LIST[index]
             ObisLootAddon:SaveId()
-            ObisLootAddon:BroadcastWinners(item)
+            ObisLootAddon:BroadcastWinners(itemLink)
         end)
         group:AddChild(rollArtDD)
     else
@@ -708,7 +695,7 @@ local function CreateUnresolvedRow(itemLink, itemData, isCurrent)
 
     if ObisLootAddon:IsManager() and isCurrent then
         -- Manual assignment controls
-        local names = ObisLootAddon:GetMemberNamesOfCurrentId()
+        local names, nameOrder = ObisLootAddon:GetMemberListOfCurrentId()
 
         local manualRollArt = AceGUI:Create("Dropdown") --[[@as AceGUIDropdown]]
         manualRollArt:SetRelativeWidth(0.12)
@@ -718,10 +705,9 @@ local function CreateUnresolvedRow(itemLink, itemData, isCurrent)
 
         local manualPlayer = AceGUI:Create("Dropdown") --[[@as AceGUIDropdown]]
         manualPlayer:SetRelativeWidth(0.20)
-        manualPlayer:SetList(names)
-        manualPlayer:SetCallback("OnValueChanged", function(widget, _, index)
-            local selectedName = widget.list[index]
-            local player = ObisLootAddon:GetPlayer(selectedName)
+        manualPlayer:SetList(names, nameOrder)
+        manualPlayer:SetCallback("OnValueChanged", function(_, _, guid)
+            local player = ObisLootAddon:GetPlayer(guid)
             if not player then return end
 
             for _, w in ipairs(itemData.gewinner) do
