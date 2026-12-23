@@ -704,62 +704,6 @@ test("nil itemSubType returns true", function()
     assertTrue(Core.CheckArmorEligibility("WARRIOR", nil))
 end)
 
--- ===================== SortColoredNames =====================
-print("\n=== SortColoredNames ===")
-
-test("sorts two names alphabetically ignoring color codes", function()
-    local names = {
-        "|cff0000ffZacki|r",
-        "|cffff0000Alice|r",
-    }
-    local sorted = Core.SortColoredNames(names)
-    assertEqual(sorted[1], "|cffff0000Alice|r", "first")
-    assertEqual(sorted[2], "|cff0000ffZacki|r", "second")
-end)
-
-test("already sorted names stay in order", function()
-    local names = {
-        "|cffff0000Alice|r",
-        "|cff00ff00Bob|r",
-        "|cff0000ffCharlie|r",
-    }
-    local sorted = Core.SortColoredNames(names)
-    assertEqual(sorted[1], "|cffff0000Alice|r", "first")
-    assertEqual(sorted[2], "|cff00ff00Bob|r", "second")
-    assertEqual(sorted[3], "|cff0000ffCharlie|r", "third")
-end)
-
-test("sorts case-insensitively", function()
-    local names = {
-        "|cff0000ffzacki|r",
-        "|cffff0000Alice|r",
-    }
-    local sorted = Core.SortColoredNames(names)
-    assertEqual(sorted[1], "|cffff0000Alice|r", "first")
-    assertEqual(sorted[2], "|cff0000ffzacki|r", "second")
-end)
-
-test("does not modify original table", function()
-    local names = {
-        "|cff0000ffZacki|r",
-        "|cffff0000Alice|r",
-    }
-    Core.SortColoredNames(names)
-    assertEqual(names[1], "|cff0000ffZacki|r", "original unchanged")
-end)
-
-test("handles single-element list", function()
-    local names = { "|cffff0000Alice|r" }
-    local sorted = Core.SortColoredNames(names)
-    assertEqual(sorted[1], "|cffff0000Alice|r", "only element")
-end)
-
-test("handles empty list", function()
-    local sorted = Core.SortColoredNames({})
-    assertEqual(#sorted, 0, "empty")
-end)
-
-
 -- ===================== ExtractItemID =====================
 print("\n=== ExtractItemID ===")
 
@@ -871,26 +815,26 @@ test("does not mutate variants array order", function()
     assertEqual(variants[2].link, "best", "original order preserved")
 end)
 
--- ===================== FindVariantKey =====================
-print("\n=== FindVariantKey ===")
+-- ===================== FindGroupKey =====================
+print("\n=== FindGroupKey ===")
 
-test("finds existing key with matching itemID", function()
-    local items = {
-        ["|Hitem:12345:0:0:0:0:0:0:0:80:0:0:0:0|h[Helm]|r"] = { count = 1 },
-    }
-    local key = Core.FindVariantKey("12345", items)
-    assertEqual(key, "|Hitem:12345:0:0:0:0:0:0:0:80:0:0:0:0|h[Helm]|r")
+local HELM = "|Hitem:12345:0:0:0:0:0:0:0:80:0:0:0:0|h[Helm]|r"
+local HELM_ITEMS = { [HELM] = { bossName = "Boss", difficulty = 15 } }
+
+test("finds variant of the same boss and difficulty", function()
+    assertEqual(Core.FindGroupKey("12345", HELM_ITEMS, "Boss", 15), HELM)
 end)
 
-test("returns nil when no match", function()
-    local items = {
-        ["|Hitem:99999:0:0:0:0:0:0:0:80:0:0:0:0|h[Other]|r"] = { count = 1 },
-    }
-    assertNil(Core.FindVariantKey("12345", items))
+test("ignores other item, boss, difficulty or non-pending entries", function()
+    assertNil(Core.FindGroupKey("99999", HELM_ITEMS, "Boss", 15))
+    assertNil(Core.FindGroupKey("12345", HELM_ITEMS, "Other", 15))
+    assertNil(Core.FindGroupKey("12345", HELM_ITEMS, "Boss", 16))
+    assertNil(Core.FindGroupKey("12345", HELM_ITEMS, "Boss", 15, {}))
 end)
 
-test("returns nil for empty items table", function()
-    assertNil(Core.FindVariantKey("12345", {}))
+test("returns nil without boss or itemID", function()
+    assertNil(Core.FindGroupKey("12345", HELM_ITEMS, nil, 15))
+    assertNil(Core.FindGroupKey(nil, HELM_ITEMS, "Boss", 15))
 end)
 
 -- ===================== PruneHistory =====================

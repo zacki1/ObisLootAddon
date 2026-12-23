@@ -253,21 +253,6 @@ function Core.ComputeWeekStart(serverTime, secondsUntilReset)
     return serverTime + secondsUntilReset - (7 * 24 * 60 * 60)
 end
 
----Sort a list of colored player names alphabetically, ignoring WoW color codes.
----Returns a new table; the original is not modified.
----@param names string[]
----@return string[]
-function Core.SortColoredNames(names)
-    local sorted = {}
-    for i, v in ipairs(names) do sorted[i] = v end
-    table.sort(sorted, function(a, b)
-        local na = a:match("|c%x%x%x%x%x%x%x%x(.+)|r") or a
-        local nb = b:match("|c%x%x%x%x%x%x%x%x(.+)|r") or b
-        return na:lower() < nb:lower()
-    end)
-    return sorted
-end
-
 ---Extract the base itemID from a WoW item link string.
 ---@param itemLink string?
 ---@return string? itemID
@@ -305,19 +290,6 @@ function Core.AssignVariantsToWinners(gewinner, variants)
             winner.variantLink = sorted[i].link
         end
     end
-end
-
----Find the item key in an items table that shares the same base itemID.
----@param itemID string
----@param items table<string, table>
----@return string? existingKey
-function Core.FindVariantKey(itemID, items)
-    for key, _ in pairs(items) do
-        if Core.ExtractItemID(key) == itemID then
-            return key
-        end
-    end
-    return nil
 end
 
 ---Find the entry that a variant of an item belongs to: same base itemID,
