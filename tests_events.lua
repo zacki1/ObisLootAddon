@@ -298,6 +298,45 @@ test("range check does not call protected API in combat", function()
     eq(A.pendingTrades, nil)
 end)
 
+-- ===================== Player lookup =====================
+print("\n=== Player lookup ===")
+
+test("uncached winner uses the synced name", function()
+    world.uncached[world.guids.Xara] = true
+    local w = winner("Xara")
+    local p = A:GetPlayer(w.player.guid, w.player)
+    eq(p.name, "Xara"); eq(p.class, "MAGE")
+end)
+
+test("uncached player without any data is displayable but never saved", function()
+    local p = A:GetPlayer("Player-9-000000FF")
+    eq(p:GetColoredName(), "|cff3fc7ebUnbekannt|r")
+    A:AddToMainRoster(p)
+    eq(next(ObisLootAddonDB.MainRoster), nil)
+end)
+
+test("rolls from strangers are ignored instead of raising an error", function()
+    drop(link(1)); A:StartLootRoll(link(1))
+    roll("Fremder", 100)
+    eq(#A.currentId.items[link(1)].rolls, 0)
+end)
+
+test("rolls use the saved main/alt flag", function()
+    local p = A:GetPlayer(world.guids.Xara)
+    p.isMain = false
+    A:AddToMainRoster(p)
+    eq(A:GetPlayer("Xara").isMain, false)
+end)
+
+test("colored names with umlauts resolve", function()
+    eq(A:GetPlayer("|cff3fc7ebZäcki|r").guid, world.guids["Zäcki"])
+end)
+
+test("roster update stores raid members", function()
+    A:GROUP_ROSTER_UPDATE()
+    eq(A.currentId.roster[world.guids["Zäcki"]].name, "Zäcki")
+end)
+
 -- ===================== SUMMARY =====================
 print(string.format("\n=== Results: %d/%d passed, %d failed ===\n", passed, passed + failed, failed))
 if failed > 0 then os.exit(1) end

@@ -439,9 +439,11 @@ end
 function ObisLootAddon:GetRaidMembers()
     local memberList = {}
     for i = 1, 40 do
-        local name = GetRaidRosterInfo(i)
+        local name, _, _, _, _, class = GetRaidRosterInfo(i)
         if name then
-            table.insert(memberList, self:GetPlayer(name))
+            local player = self:GetPlayer(UnitGUID("raid" .. i),
+                { name = Ambiguate(name, "short"), class = class })
+            if player then table.insert(memberList, player) end
         end
     end
     table.sort(memberList, Core.SortRoster)
@@ -454,7 +456,6 @@ function ObisLootAddon:AddToCurrentId(player)
     if not self.currentId.roster[player.guid] then
         self.currentId.roster[player.guid] = player
     end
-    table.sort(self.currentId.roster, Core.SortRoster)
 end
 
 ---Get colored names of all players in current ID

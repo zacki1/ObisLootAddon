@@ -489,7 +489,8 @@ local function CreateResolvedRow(itemLink, winner, itemData, isCurrent, copyLabe
     group:AddChild(itemLabel)
 
     local isManager = ObisLootAddon:IsManager()
-    local player = ObisLootAddon:GetPlayer(winner.player.guid)
+    local player = ObisLootAddon:GetPlayer(winner.player.guid, winner.player) or winner.player
+    local coloredName = player.GetColoredName and player:GetColoredName() or player.name or "Unbekannt"
 
     if isManager and isCurrent then
         -- Editable winner dropdown
@@ -498,7 +499,7 @@ local function CreateResolvedRow(itemLink, winner, itemData, isCurrent, copyLabe
         playerDD:SetRelativeWidth(0.22)
         playerDD:SetUserData("item", itemLink)
         playerDD:SetUserData("winner", winner)
-        playerDD:SetText(player:GetColoredName())
+        playerDD:SetText(coloredName)
         playerDD:SetList(names)
         playerDD:SetCallback("OnValueChanged", function(widget, _, index)
             local item = widget:GetUserData("item")
@@ -555,7 +556,7 @@ local function CreateResolvedRow(itemLink, winner, itemData, isCurrent, copyLabe
         -- Read-only winner + badge
         local winnerLabel = AceGUI:Create("Label") --[[@as AceGUILabel]]
         winnerLabel:SetRelativeWidth(0.22)
-        winnerLabel:SetText(player:GetColoredName())
+        winnerLabel:SetText(coloredName)
         group:AddChild(winnerLabel)
 
         local badgeLabel = AceGUI:Create("Label") --[[@as AceGUILabel]]
@@ -654,8 +655,8 @@ local function CreateResolvedRow(itemLink, winner, itemData, isCurrent, copyLabe
                 for _, roll in ipairs(tierRolls) do
                     local rollLabel = AceGUI:Create("Label") --[[@as AceGUILabel]]
                     rollLabel:SetFullWidth(true)
-                    local rPlayer = ObisLootAddon:GetPlayer(roll.player.guid) or roll.player
-                    local name = rPlayer.GetColoredName and rPlayer:GetColoredName() or rPlayer.name
+                    local rPlayer = ObisLootAddon:GetPlayer(roll.player.guid, roll.player) or roll.player
+                    local name = rPlayer.GetColoredName and rPlayer:GetColoredName() or rPlayer.name or "Unbekannt"
                     local mainTag = roll.player.isMain
                         and UI.Colorize(" Main", UI.Colors.TextDim)
                         or UI.Colorize(" Alt", UI.Colors.TextDim)
