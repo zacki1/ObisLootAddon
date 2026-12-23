@@ -27,6 +27,8 @@ function ObisLootAddon:BroadcastWinners(itemLink)
         gewinner = itemData.gewinner,
         traded = itemData.traded,
         bossName = itemData.bossName,
+        difficulty = itemData.difficulty,
+        isToken = itemData.isToken,
         variants = itemData.variants,
         rolls = itemData.rolls,
     }
@@ -183,14 +185,13 @@ function ObisLootAddon:HandleWinnersSync(payload)
     if not self.currentId.raidId then return end
     if payload.raidId ~= self.currentId.raidId then return end
 
-    -- Look up by exact link first, then by base itemID (variant match) to
-    -- avoid creating a duplicate row when the local entry was stored under
-    -- a different bonus-ID variant of the same item.
+    -- Look up by exact link first, then by variant of the same boss kill, in
+    -- case the local entry was stored under a different variant's link.
     local localKey = payload.itemLink
     local itemData = self.currentId.items[localKey]
     if not itemData then
-        local itemID = Core.ExtractItemID(payload.itemLink)
-        local variantKey = itemID and Core.FindVariantKey(itemID, self.currentId.items)
+        local variantKey = Core.FindGroupKey(Core.ExtractItemID(payload.itemLink),
+            self.currentId.items, payload.bossName, payload.difficulty)
         if variantKey then
             localKey = variantKey
             itemData = self.currentId.items[variantKey]
@@ -204,11 +205,14 @@ function ObisLootAddon:HandleWinnersSync(payload)
             gewinner = payload.gewinner,
             traded = payload.traded,
             bossName = payload.bossName,
+            difficulty = payload.difficulty,
+            isToken = payload.isToken,
             variants = payload.variants,
         }
         if not self.currentId.dropOrder then self.currentId.dropOrder = {} end
         table.insert(self.currentId.dropOrder, payload.itemLink)
     else
+        itemData.count = payload.count or itemData.count
         itemData.gewinner = payload.gewinner
         itemData.traded = payload.traded
         if payload.variants then

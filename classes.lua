@@ -52,6 +52,8 @@
 ---@field gewinner roll[]
 ---@field traded {[string]: string}?
 ---@field bossName string?           -- NEW: boss name for item creation on receiver
+---@field difficulty integer?
+---@field isToken boolean?
 ---@field variants itemVariant[]?    -- variant data for grouped items
 ---@field rolls roll[]?              -- full roll list for expand/collapse display
 

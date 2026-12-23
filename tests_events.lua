@@ -218,6 +218,26 @@ test("returning to a drawn multi-drop rolls only for the open copy", function()
     eq(A.currentId.items[item].gewinner[2].player.name, "Xara")
 end)
 
+-- ===================== Sync =====================
+print("\n=== Sync ===")
+
+test("heroic winners do not overwrite the normal item", function()
+    drop(link(1, 11))
+    A.currentId.items[link(1, 11)].gewinner = { winner("Xara") }
+    A:HandleWinnersSync({ raidId = "W", itemLink = link(1, 22), count = 1, bossName = "Boss", difficulty = 16,
+        gewinner = { winner("Ymir") } })
+    eq(A.currentId.items[link(1, 11)].gewinner[1].player.name, "Xara")
+    eq(A.currentId.items[link(1, 22)].gewinner[1].player.name, "Ymir")
+end)
+
+test("winners for a variant of the same kill update the local entry", function()
+    drop(link(1, 11))
+    A:HandleWinnersSync({ raidId = "W", itemLink = link(1, 12), count = 1, bossName = "Boss", difficulty = 15,
+        gewinner = { winner("Ymir") } })
+    eq(A.currentId.items[link(1, 11)].gewinner[1].player.name, "Ymir")
+    eq(A.currentId.items[link(1, 12)], nil)
+end)
+
 -- ===================== SUMMARY =====================
 print(string.format("\n=== Results: %d/%d passed, %d failed ===\n", passed, passed + failed, failed))
 if failed > 0 then os.exit(1) end
