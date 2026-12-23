@@ -74,6 +74,7 @@ function ObisLootAddon:StartReroll()
         rolls = {},
         isToken = origItem.isToken,
         bossName = origItem.bossName,
+        difficulty = origItem.difficulty,
         variants = origItem.variants,
         traded = origItem.traded,
         rerollCandidates = origItem.drawCandidates or origItem.rerollCandidates,
@@ -95,14 +96,17 @@ function ObisLootAddon:ErgebnisseAusgeben()
     local openCount = itemData.count - #itemData.gewinner
     local neueGewinner, tied = Core.ErmittleGewinner(itemData.rolls, openCount, self.currentId.items, tokenFilter)
 
+    -- Assign variants to winners (best variant to highest-priority winner)
+    if itemData.variants and #itemData.variants > 1 then
+        Core.AssignVariantsToWinners(neueGewinner,
+            Core.RemainingVariants(itemData.variants, itemData.gewinner, self.currentItem))
+    end
+
     for _, win in ipairs(neueGewinner) do
         table.insert(itemData.gewinner, win)
     end
-
-    -- Assign variants to winners (best variant to highest-priority winner)
-    if itemData.variants and #itemData.variants > 1 then
-        Core.AssignVariantsToWinners(itemData.gewinner, itemData.variants)
-    end
+    local poolEntry = self.lootPool[self.currentItem]
+    if poolEntry then poolEntry.count = math.max(0, poolEntry.count - #neueGewinner) end
 
     for _, win in ipairs(neueGewinner) do
         local displayLink = win.variantLink or self.currentItem
@@ -184,43 +188,59 @@ function ObisLootAddon:START_LOOT_ROLL(_, rollID)
     if not itemLink then return end
     if not Core.IsLootRelevant(quality, 4) then return end
 
-    -- Track in currentId.items with variant grouping
-    local itemID = Core.ExtractItemID(itemLink)
-    local existingKey = itemID and Core.FindVariantKey(itemID, self.currentId.items)
+    -- Copies and variants of the same boss kill share one entry. Drops of other
+    -- difficulties have their own link and therefore their own entry.
+    local items = self.currentId.items
+    local key = itemLink
+    if not self.lootPool[itemLink] then
+        key = Core.FindGroupKey(Core.ExtractItemID(itemLink), items, self.lastBossName, difficultyIndex, self.lootPool)
+            or itemLink
+    end
 
-    if existingKey and existingKey ~= itemLink then
-        -- Variant of an existing item: group under the first-seen key
-        local existing = self.currentId.items[existingKey]
-        existing.count = existing.count + 1
-        if not existing.variants then
-            existing.variants = { { link = existingKey, bonusCount = Core.CountBonusIDs(existingKey) } }
-        end
-        table.insert(existing.variants, { link = itemLink, bonusCount = Core.CountBonusIDs(itemLink) })
-        self:Print("Boss-Loot Variante erkannt: " .. itemLink .. " (x" .. existing.count .. ")")
-    elseif not self.currentId.items[itemLink] then
-        self.currentId.items[itemLink] = {
+    local variant = { link = itemLink, bonusCount = Core.CountBonusIDs(itemLink) }
+    local existing = items[key]
+    if not existing then
+        items[key] = {
             count = 1,
             gewinner = {},
             rolls = {},
             bossName = self.lastBossName,
-            variants = { { link = itemLink, bonusCount = Core.CountBonusIDs(itemLink) } },
+            difficulty = difficultyIndex,
+            variants = { variant },
         }
-        if not self.currentId.dropOrder then self.currentId.dropOrder = {} end
-        table.insert(self.currentId.dropOrder, itemLink)
+        self:AppendDropOrder(key)
         self:Print("Boss-Loot erkannt: " .. itemLink)
     else
-        -- Exact same link again
-        local existing = self.currentId.items[itemLink]
-        existing.count = existing.count + 1
-        if existing.variants then
-            table.insert(existing.variants, { link = itemLink, bonusCount = Core.CountBonusIDs(itemLink) })
+        if self.lootPool[key] then
+            existing.count = existing.count + 1
+        else
+            -- Dropped again later in the week: keep earlier winners, reopen for the new copy
+            existing.count = #existing.gewinner + 1
+            existing.bossName = self.lastBossName
+            existing.difficulty = difficultyIndex
+            existing.drawCandidates = nil
+            existing.rerollCandidates = nil
+            self:AppendDropOrder(key)
         end
+        if not existing.variants then existing.variants = {} end
+        table.insert(existing.variants, variant)
         self:Print("Boss-Loot erkannt: " .. itemLink .. " x" .. existing.count)
     end
     self:SaveId()
 
     -- Delegate to LootManager for classification, auto-action, and loot pool
-    self:HandleLootRoll(rollID)
+    self:HandleLootRoll(rollID, key)
+end
+
+---Put an item at the end of the display order.
+---@param itemLink string
+function ObisLootAddon:AppendDropOrder(itemLink)
+    local order = self.currentId.dropOrder or {}
+    self.currentId.dropOrder = order
+    for i = #order, 1, -1 do
+        if order[i] == itemLink then table.remove(order, i) end
+    end
+    table.insert(order, itemLink)
 end
 
 ---Track boss name when encounter ends successfully

@@ -18,7 +18,8 @@ end
 ---Handle a detected loot roll: classify, auto-act, and add to loot pool.
 ---Called from START_LOOT_ROLL event handler.
 ---@param rollID integer
-function ObisLootAddon:HandleLootRoll(rollID)
+---@param key string Entry in currentId.items this drop belongs to
+function ObisLootAddon:HandleLootRoll(rollID, key)
     local isRelevant, itemLink = self:ClassifyLootItem(rollID)
     if not itemLink then return end
     if not isRelevant then return end
@@ -46,24 +47,14 @@ function ObisLootAddon:HandleLootRoll(rollID)
     end
 
     -- Add to loot pool for pre-selection
-    self:AddToLootPool(itemLink, rollID)
+    self:AddToLootPool(key, rollID)
 end
 
----Add an item to the loot pool (or group with existing variant).
+---Add an item to the loot pool, or count up if it is already pending.
 ---@param itemLink string
 ---@param rollID integer
 function ObisLootAddon:AddToLootPool(itemLink, rollID)
-    local itemID = Core.ExtractItemID(itemLink)
-
-    -- Check for existing variant group in loot pool
-    local existingKey = itemID and Core.FindVariantKey(itemID, self.lootPool)
-    if existingKey == itemLink then existingKey = nil end
-
-    if existingKey then
-        -- Variant of existing pool entry: group under first-seen key
-        table.insert(self.lootPool[existingKey].rollIDs, rollID)
-        self.lootPool[existingKey].count = self.lootPool[existingKey].count + 1
-    elseif not self.lootPool[itemLink] then
+    if not self.lootPool[itemLink] then
         local isToken, setName = self:IsSetItem(itemLink)
         self.lootPool[itemLink] = {
             rollIDs = { rollID },
@@ -78,7 +69,7 @@ function ObisLootAddon:AddToLootPool(itemLink, rollID)
             self:InspectRaidForToken(itemLink, setName)
         end
     else
-        -- Exact same link: just add rollID and increment count
+        -- Another copy or variant: just add rollID and increment count
         table.insert(self.lootPool[itemLink].rollIDs, rollID)
         self.lootPool[itemLink].count = self.lootPool[itemLink].count + 1
     end
@@ -133,15 +124,22 @@ function ObisLootAddon:StartLootRoll(itemLink)
     if not self:IsManager() then return end
     if not self.lootPool[itemLink] then return end
 
-    local count = self.lootPool[itemLink].count
+    -- Entries created by an early PRE_ROLL message have no count yet
+    local count = math.max(1, self.lootPool[itemLink].count)
 
     -- Set up item in currentId.items for roll tracking
     self.currentItem = itemLink
     if not self.currentId.items[itemLink] then
         local isToken = self.lootPool[itemLink].isToken or false
         self.currentId.items[itemLink] = { count = count, gewinner = {}, rolls = {}, isToken = isToken, bossName = self.lastBossName }
-        if not self.currentId.dropOrder then self.currentId.dropOrder = {} end
-        table.insert(self.currentId.dropOrder, itemLink)
+        self:AppendDropOrder(itemLink)
+    else
+        -- Roll only for the pending copies; earlier winners stay
+        local itemData = self.currentId.items[itemLink]
+        itemData.count = #itemData.gewinner + count
+        itemData.rolls = {}
+        itemData.rerollCandidates = itemData.drawCandidates or itemData.rerollCandidates
+        itemData.drawCandidates = nil
     end
 
     -- Post in raid chat and local notification

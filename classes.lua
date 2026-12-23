@@ -22,6 +22,7 @@
 ---@field rerollCandidates roll[]?   -- players allowed to roll in the running reroll
 ---@field isToken boolean
 ---@field bossName string?          -- encounter name from ENCOUNTER_END
+---@field difficulty integer?       -- instance difficulty the item dropped on
 ---@field variants itemVariant[]?   -- variant links when grouped (nil for single items)
 
 ---@class itemDict<itemLink, itemroll>: { [string]: itemRoll}

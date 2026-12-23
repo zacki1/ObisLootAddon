@@ -320,6 +320,47 @@ function Core.FindVariantKey(itemID, items)
     return nil
 end
 
+---Find the entry that a variant of an item belongs to: same base itemID,
+---dropped by the same boss on the same difficulty.
+---@param itemID string?
+---@param items itemDict
+---@param bossName string?
+---@param difficulty integer?
+---@param pending table<string, any>? Only consider keys that exist in this table
+---@return string? existingKey
+function Core.FindGroupKey(itemID, items, bossName, difficulty, pending)
+    if not itemID or not bossName or not difficulty then return nil end
+    for key, data in pairs(items) do
+        if (not pending or pending[key]) and data.bossName == bossName
+            and data.difficulty == difficulty and Core.ExtractItemID(key) == itemID then
+            return key
+        end
+    end
+    return nil
+end
+
+---Variants that have not been handed to a winner yet.
+---@param variants itemVariant[]
+---@param gewinner roll[] Winners that already got a copy
+---@param itemKey string Link used for winners without an explicit variant
+---@return itemVariant[]
+function Core.RemainingVariants(variants, gewinner, itemKey)
+    local used = {}
+    for _, winner in ipairs(gewinner) do
+        local link = winner.variantLink or itemKey
+        used[link] = (used[link] or 0) + 1
+    end
+    local remaining = {}
+    for _, variant in ipairs(variants) do
+        if (used[variant.link] or 0) > 0 then
+            used[variant.link] = used[variant.link] - 1
+        else
+            table.insert(remaining, variant)
+        end
+    end
+    return remaining
+end
+
 -- Attach to addon in WoW environment
 if ObisLootAddon then
     ObisLootAddon.Core = Core

@@ -173,6 +173,51 @@ test("a new roll after an open draw is not restricted", function()
     eq(#A.currentId.items[link(2)].rolls, 1)
 end)
 
+-- ===================== Repeat drops =====================
+print("\n=== Repeat drops ===")
+
+test("heroic drop of an item already won on normal gets its own entry", function()
+    drop(link(1, 11))
+    A.currentId.items[link(1, 11)].gewinner = { winner("Xara") }
+    A.lootPool = {}
+    world.difficulty = 16
+    drop(link(1, 22))
+    eq(A.currentId.items[link(1, 11)].count, 1, "normal count")
+    eq(A.currentId.items[link(1, 22)].count, 1, "heroic count")
+    eq(A.lootPool[link(1, 22)] ~= nil, true, "heroic pending")
+end)
+
+test("variants of the same kill share one entry in items and pool", function()
+    drop(link(1, 11)); drop(link(1, 12)); drop(link(1, 12))
+    eq(A.currentId.items[link(1, 11)].count, 3)
+    eq(A.lootPool[link(1, 11)].count, 3)
+    eq(A.currentId.items[link(1, 12)], nil)
+end)
+
+test("same link dropping again reopens the item and keeps the first winner", function()
+    local item = link(1)
+    drop(item)
+    A:StartLootRoll(item); roll("Xara", 90); A:StopCurrentRoll()
+    A.lastBossName = "Boss 2"
+    drop(item)
+    eq(A.currentId.items[item].count, 2)
+    A:StartLootRoll(item); roll("Xara", 90); roll("Ymir", 5); A:StopCurrentRoll()
+    local g = A.currentId.items[item].gewinner
+    eq(#g, 2); eq(g[1].player.name, "Xara"); eq(g[2].player.name, "Ymir", "fewer wins")
+    eq(#A.currentId.dropOrder, 1)
+end)
+
+test("returning to a drawn multi-drop rolls only for the open copy", function()
+    local item = link(1)
+    drop(item); drop(item); drop(link(2))
+    A:StartLootRoll(item); roll("Me", 99); roll("Xara", 50); roll("Ymir", 50); A:StopCurrentRoll()
+    A:StartLootRoll(link(2)); roll("Me", 1); A:StopCurrentRoll()
+    A:StartLootRoll(item)
+    eq(A.currentId.items[item].count, 2)
+    roll("Me", 100); roll("Xara", 3); A:StopCurrentRoll()
+    eq(A.currentId.items[item].gewinner[2].player.name, "Xara")
+end)
+
 -- ===================== SUMMARY =====================
 print(string.format("\n=== Results: %d/%d passed, %d failed ===\n", passed, passed + failed, failed))
 if failed > 0 then os.exit(1) end

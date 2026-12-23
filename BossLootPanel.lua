@@ -792,6 +792,8 @@ local function CreateItemRow(itemLink, itemData, isCurrent)
         return CreateRollingRow(itemLink, itemData)
     end
 
+    local poolEntry = ObisLootAddon.lootPool[itemLink]
+
     -- Has winners → resolved rows (one per winner)
     if itemData.gewinner and #itemData.gewinner > 0 then
         local rows = {}
@@ -800,11 +802,16 @@ local function CreateItemRow(itemLink, itemData, isCurrent)
             local copyLabel = total > 1 and (" (" .. i .. "/" .. total .. ")") or nil
             table.insert(rows, CreateResolvedRow(itemLink, winner, itemData, isCurrent, copyLabel))
         end
+        -- Further copies without a winner
+        if isCurrent and poolEntry then
+            table.insert(rows, CreatePreSelectionRow(itemLink, poolEntry))
+        elseif isCurrent and ObisLootAddon:IsManager() and (itemData.count or 0) > total then
+            table.insert(rows, CreateUnresolvedRow(itemLink, itemData, isCurrent))
+        end
         return rows
     end
 
     -- In loot pool → pre-selection
-    local poolEntry = ObisLootAddon.lootPool[itemLink]
     if poolEntry and isCurrent then
         return CreatePreSelectionRow(itemLink, poolEntry)
     end
