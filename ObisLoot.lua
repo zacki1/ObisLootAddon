@@ -114,10 +114,7 @@ local miniButton = LibStub("LibDataBroker-1.1"):NewDataObject("ObisLootAddon", {
 })
 
 function ObisLootAddon:LoadMinimap()
-    self.db = LibStub("AceDB-3.0"):New("MinimapPOS", {
-        profile = {
-            minimap = { hide = false },
-        },
-    })
-    MinimapButton:Register("ObisLootAddon", miniButton, self.db.profile.minimap)
+    -- LibDBIcon stores the button position in this table
+    if not ObisLootAddonDB.minimap then ObisLootAddonDB.minimap = { hide = false } end
+    MinimapButton:Register("ObisLootAddon", miniButton, ObisLootAddonDB.minimap)
 end
