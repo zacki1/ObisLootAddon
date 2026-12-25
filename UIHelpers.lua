@@ -172,7 +172,8 @@ local ACE_MIN_WIDTH, ACE_MIN_HEIGHT = 400, 200  -- set by the AceGUI frame const
 ---@param window AceGUIFrame
 ---@param name string global frame name, also the key of the saved position
 ---@param size {width: number, height: number, minWidth: number, minHeight: number} defaults
-function UIHelpers.SetupWindow(window, name, size)
+---@param onRelease fun()? undo further changes to the frame
+function UIHelpers.SetupWindow(window, name, size, onRelease)
     ObisLootCharDB.windows = ObisLootCharDB.windows or {}
     local status = ObisLootCharDB.windows[name] or {}
     ObisLootCharDB.windows[name] = status
@@ -191,6 +192,7 @@ function UIHelpers.SetupWindow(window, name, size)
         frame:SetResizeBounds(ACE_MIN_WIDTH, ACE_MIN_HEIGHT)
         frame:SetClampedToScreen(false)
         _G[name] = nil
+        if onRelease then onRelease() end
     end)
 end
 
@@ -283,16 +285,25 @@ function UIHelpers.DeferLayoutOnResize(window)
 end
 
 ---Format a roll value as a colored string based on roll art.
----@param roll number
+---@param roll number? nil or 0 if the winner was assigned without a roll
 ---@param rollArt string
 ---@return string
 function UIHelpers.FormatRollBadge(roll, rollArt)
     local colorKey = UIHelpers.RollArtColor[rollArt] or "MS"
     local c = UIHelpers.Colors[colorKey]
     local label = rollArt == "mainspec" and "MS" or rollArt == "offspec" and "OS" or "TMog"
-    return string.format("|cff%02x%02x%02x%s %d|r",
-        math.floor(c.r * 255), math.floor(c.g * 255), math.floor(c.b * 255),
-        label, roll)
+    if (roll or 0) > 0 then label = label .. " " .. roll end
+    return UIHelpers.Colorize(label, c)
+end
+
+---Show an important message in the middle of the screen, with a sound. The chat
+---gets it too, there the item can be clicked.
+---@param text string
+---@param isWin boolean? play the loot sound
+function ObisLootAddon:ShowNotice(text, isWin)
+    self:Print(text)
+    RaidNotice_AddMessage(RaidWarningFrame, text, ChatTypeInfo["RAID_WARNING"])
+    PlaySound(isWin and SOUNDKIT.UI_EPICLOOT_TOAST or SOUNDKIT.RAID_WARNING)
 end
 
 ---Get a hex color string for a color table.

@@ -235,7 +235,7 @@ function ObisLootAddon:OnCommReceived(prefix, message, distribution, sender)
     if MANAGER_ONLY[payload.type] and not IsManagerSender(sender) then return end
 
     if payload.type == "WINNERS" then
-        self:HandleWinnersSync(payload)
+        self:HandleWinnersSync(payload, sender)
     elseif payload.type == "FULL_SYNC" then
         self:HandleFullSync(payload)
     elseif payload.type == "SYNC_REQUEST" then
@@ -261,14 +261,28 @@ function ObisLootAddon:FindLocalKey(payload)
         self.currentId.items, payload.bossName, payload.difficulty)
 end
 
+---Copies of an item the local player has won but not received yet.
+---@param itemLink string
+---@return integer
+function ObisLootAddon:CountOwnOpenWins(itemLink)
+    local count, myGuid = 0, UnitGUID("player")
+    local itemData = self.currentId.items[itemLink]
+    for _, winner in ipairs(itemData and itemData.gewinner or {}) do
+        if winner.player.guid == myGuid and not self:IsTraded(itemLink, myGuid, winner) then count = count + 1 end
+    end
+    return count
+end
+
 ---Merge a single item's winner data from a manager.
 ---@param payload syncWinnersPayload
-function ObisLootAddon:HandleWinnersSync(payload)
+---@param sender string?
+function ObisLootAddon:HandleWinnersSync(payload, sender)
     if not self.currentId.raidId then return end
     if payload.raidId ~= self.currentId.raidId then return end
 
     local localKey = self:FindLocalKey(payload) or payload.itemLink
     local itemData = self.currentId.items[localKey]
+    local ownWins = self:CountOwnOpenWins(localKey)
 
     if not itemData then
         self.currentId.items[payload.itemLink] = {
@@ -302,6 +316,11 @@ function ObisLootAddon:HandleWinnersSync(payload)
     end
     self:SaveId()
     self:UpdateRollDisplay()
+
+    if self:CountOwnOpenWins(localKey) > ownWins then
+        local holder = announcedLootMaster or sender and Ambiguate(sender, "none")
+        self:ShowNotice("Du hast gewonnen: " .. localKey .. (holder and " - hol es bei " .. holder .. " ab" or ""), true)
+    end
 end
 
 ---Merge full sync from a manager into local items.
@@ -414,6 +433,19 @@ function ObisLootAddon:HandleRollStart(payload)
     end
     self:ExecuteAutoRoll(itemLink)
     self:UpdateLootPopup()
+    self:NoticeMissedRoll(itemLink)
+end
+
+---Tell the player about a roll they would not see because the panel is closed.
+---@param itemLink string
+function ObisLootAddon:NoticeMissedRoll(itemLink)
+    local myGuid = UnitGUID("player")
+    if not self:IsPanelKeptClosed() or self.rolledItem == itemLink
+        or self.lootPool[itemLink].preSelections[myGuid] then return end
+    local _, class = UnitClass("player")
+    if not Core.WasPresent(myGuid, self.currentId.items[itemLink])
+        or not self:CanClassUseItem(class, itemLink) then return end
+    self:ShowNotice("Gewürfelt wird für: " .. itemLink .. " - auswählen mit /ola loot")
 end
 
 ---Handle full pre-roll sync from raid leader.
@@ -467,5 +499,6 @@ function ObisLootAddon:HandleLootMasterSync(payload, sender)
     else
         self:Print(payload.playerName .. " ist nicht mehr Loot Master.")
     end
+    self:RefreshSettings()
 end
 

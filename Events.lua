@@ -226,7 +226,10 @@ function ObisLootAddon:ErgebnisseAusgeben()
     end
 
     for _, win in ipairs(neueGewinner) do
-        table.insert(itemData.gewinner, win)
+        -- A copy: later changes of the winner must not change the recorded roll
+        local entry = {}
+        for key, value in pairs(win) do entry[key] = value end
+        table.insert(itemData.gewinner, entry)
     end
     local poolEntry = self.lootPool[self.currentItem]
     if poolEntry then poolEntry.count = math.max(0, poolEntry.count - #neueGewinner) end
@@ -486,6 +489,36 @@ local function CheckAndUpdateWeeklyId()
     return weeklyId
 end
 
+local function StateText(active)
+    return active and "|cff00ff00aktiviert|r" or "|cffff0000deaktiviert|r"
+end
+
+---@param active boolean
+function ObisLootAddon:SetLootMaster(active)
+    -- Sending needs the permission, which a loot master without assist loses here
+    if not active then self:BroadcastLootMaster(false) end
+    ObisLootCharDB.isLootMaster = active
+    if active then self:BroadcastLootMaster(true) end
+    self:Print("Loot Master Modus " .. StateText(active))
+    self:RefreshSettings()
+    self:RefreshRollDisplay()
+end
+
+---@param active boolean
+function ObisLootAddon:SetAutoPass(active)
+    ObisLootCharDB.autoPass = active
+    self:Print("Auto-Pass " .. StateText(active))
+    self:RefreshSettings()
+end
+
+---@param active boolean
+function ObisLootAddon:SetTokenHandling(active)
+    ObisLootCharDB.tokenHandling = active
+    self:Print("Set-Token Sonderbehandlung " .. StateText(active))
+    self:RefreshSettings()
+    self:RefreshRollDisplay()
+end
+
 ---Track previous manager status to detect rank changes
 local wasManager = false
 local hasPrompted = false
@@ -500,8 +533,7 @@ local function ShowAutoPassPrompt()
         button1 = "Ja",
         button2 = "Nein",
         OnAccept = function()
-            ObisLootCharDB.autoPass = true
-            ObisLootAddon:Print("Auto-Pass |cff00ff00aktiviert|r")
+            ObisLootAddon:SetAutoPass(true)
         end,
         timeout = 0,
         whileDead = true,
@@ -521,9 +553,7 @@ local function ShowLootMasterPrompt()
         button1 = "Ja",
         button2 = "Nein",
         OnAccept = function()
-            ObisLootCharDB.isLootMaster = true
-            ObisLootAddon:Print("Loot Master Modus |cff00ff00aktiviert|r")
-            ObisLootAddon:BroadcastLootMaster(true)
+            ObisLootAddon:SetLootMaster(true)
         end,
         OnCancel = function()
             ShowAutoPassPrompt()
@@ -564,11 +594,12 @@ function ObisLootAddon:GROUP_ROSTER_UPDATE()
                 self:Print("Loot Master Modus |cffff0000deaktiviert|r (Raid verlassen)")
             end
         end
+        hasPromptedAutoPass = false  -- also ask again next time if declined
         if ObisLootCharDB.autoPass then
             ObisLootCharDB.autoPass = false
-            hasPromptedAutoPass = false
             self:Print("Auto-Pass |cffff0000deaktiviert|r (Raid verlassen)")
         end
+        self:RefreshSettings()
         return
     end
 
@@ -584,6 +615,7 @@ function ObisLootAddon:GROUP_ROSTER_UPDATE()
         self:AddToMainRoster(member)
         self:AddToCurrentId(member)
     end
+    self:RefreshSettings()
 end
 
 ---Re-check raid ID when the player enters a new zone/instance.
@@ -593,11 +625,12 @@ function ObisLootAddon:ZONE_CHANGED_NEW_AREA()
     if not IsInRaid() then
         ClearLootState()
         -- Left raid: reset auto-pass
+        hasPromptedAutoPass = false  -- also ask again next time if declined
         if ObisLootCharDB.autoPass then
             ObisLootCharDB.autoPass = false
-            hasPromptedAutoPass = false
             self:Print("Auto-Pass |cffff0000deaktiviert|r (Raid verlassen)")
         end
+        self:RefreshSettings()
         return
     end
     -- Entering a different raid ends the loot cycle. Leaving and re-entering the
@@ -662,15 +695,12 @@ function ObisLootAddon:GetMemberListOfCurrentId()
     return list, order
 end
 
----Print roll list to raid chat
+---Post all rolls for an item in raid chat, in as few messages as possible.
 ---@param item string
 function ObisLootAddon:PrintListInChat(item)
     local itemData = self.currentId.items[item]
-    if not itemData then return end
-    local list = itemData.rolls
-    for i, roll in pairs(list) do
-        SendChatMessage(i .. ". " .. roll.player.name .. " mit " .. roll.roll .. " " .. roll.rollArt, "RAID")
-    end
+    if not itemData or #itemData.rolls == 0 then return end
+    self:SendRaidText("Würfe für " .. item, Core.PackRolls(itemData.rolls, CHAT_LIMIT), ": ")
 end
 
 ---Delete all loot of the current week
@@ -706,14 +736,44 @@ local function ShowResetPrompt()
     StaticPopup_Show("OBISLOOT_RESET_PROMPT")
 end
 
--- Slash commands (/ola)
+-- Slash commands (/ola), in the order of the help text
+local COMMANDS = {
+    { name = "loot", text = "Loot-Fenster öffnen oder schließen" },
+    { name = "roll", text = "Laufenden Roll anzeigen" },
+    { name = "config", text = "Einstellungen" },
+    { name = "autopass", text = "Auto-Pass an oder aus" },
+    { name = "help", text = "Diese Hilfe" },
+    { name = "dump", text = "Gespeicherte Daten ausgeben (Fehlersuche)" },
+    { name = "post", usage = "post [Item] [Anzahl]", text = "Roll für ein Item starten", manager = true },
+    { name = "stop", text = "Roll beenden", manager = true },
+    { name = "reroll", text = "Reroll starten", manager = true },
+    { name = "lootmaster", text = "Loot Master Modus an oder aus", manager = true },
+    { name = "token", text = "Set-Tokens getrennt zählen an oder aus", manager = true },
+    { name = "record", usage = "record start/stop/winner", text = "Würfe aus dem Chat aufzeichnen", manager = true },
+    { name = "reset", text = "Loot dieser Woche löschen", manager = true },
+    { name = "debug", usage = "debug loot/draw", text = "Loot simulieren", manager = true },
+}
+
+local function PrintHelp(isManager)
+    ObisLootAddon:Print("Befehle:")
+    for _, command in ipairs(COMMANDS) do
+        if isManager or not command.manager then
+            ObisLootAddon:Print("  /ola " .. (command.usage or command.name) .. " - " .. command.text)
+        end
+    end
+end
+
 local function Commands(msg)
     local cmd, item, count = ObisLootAddon:GetArgs(msg, 3)
 
-    local isManager = IsPlayerManager()
-    local viewerAllowed = { roll = true, dump = true, loot = true }
-    if not isManager and not viewerAllowed[cmd] then
-        ObisLootAddon:Print("Nur Raidleiter und Assists können diesen Befehl nutzen.")
+    local isManager = ObisLootAddon:IsManager()
+    local command
+    for _, known in ipairs(COMMANDS) do
+        if known.name == cmd then command = known end
+    end
+    if not command or cmd == "help" then return PrintHelp(isManager) end
+    if command.manager and not isManager then
+        ObisLootAddon:Print("Nur Raidleiter, Assists und der Loot Master können diesen Befehl nutzen.")
         return
     end
 
@@ -749,8 +809,8 @@ local function Commands(msg)
         DevTools_Dump(ObisLootAddon.currentId)
 
     elseif cmd == "roll" then
-        if ObisLootAddon.currentItem then
-            ObisLootAddon:UpdateRollDisplay()
+        if ObisLootAddon.currentItem or ObisLootAddon.remoteRoll then
+            ObisLootAddon:ShowBossPanel()
         else
             ObisLootAddon:Print("Kein aktives Item zum Anzeigen")
         end
@@ -777,21 +837,16 @@ local function Commands(msg)
         end
 
     elseif cmd == "lootmaster" then
-        ObisLootCharDB.isLootMaster = not ObisLootCharDB.isLootMaster
-        if ObisLootCharDB.isLootMaster then
-            ObisLootAddon:Print("Loot Master Modus |cff00ff00aktiviert|r")
-        else
-            ObisLootAddon:Print("Loot Master Modus |cffff0000deaktiviert|r")
-        end
-        ObisLootAddon:BroadcastLootMaster(ObisLootCharDB.isLootMaster)
+        ObisLootAddon:SetLootMaster(not ObisLootCharDB.isLootMaster)
 
     elseif cmd == "token" then
-        ObisLootCharDB.tokenHandling = not ObisLootCharDB.tokenHandling
-        if ObisLootCharDB.tokenHandling then
-            ObisLootAddon:Print("Set-Token Sonderbehandlung |cff00ff00aktiviert|r")
-        else
-            ObisLootAddon:Print("Set-Token Sonderbehandlung |cffff0000deaktiviert|r")
-        end
+        ObisLootAddon:SetTokenHandling(not ObisLootCharDB.tokenHandling)
+
+    elseif cmd == "autopass" then
+        ObisLootAddon:SetAutoPass(not ObisLootCharDB.autoPass)
+
+    elseif cmd == "config" then
+        ObisLootAddon:ToggleSettings()
 
     elseif cmd == "loot" then
         ObisLootAddon:ToggleLootPopup()

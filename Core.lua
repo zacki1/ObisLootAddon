@@ -115,25 +115,24 @@ function Core.GetCountWins(playerGuid, rollArt, items, isToken)
     return count
 end
 
----Determine the winners of a roll.
----Priority: roll tier, main before alt, fewest prior wins in that tier, roll value.
----When isToken is set, only counts wins from the same category (separate pools).
+---Rank rolls and decide who wins.
+---Priority: roll tier, main before alt, fewest prior wins, roll value.
 ---Players who are exactly equal at the cutoff are returned as `tied`: they have
 ---to reroll for the remaining `count - #winners` items.
 ---@param rolls roll[]
 ---@param count integer Number of items to award
----@param items itemDict All items (for win-count lookup)
----@param isToken boolean? Token filter for win counting (nil=count all)
+---@param winsOf fun(roll: roll): integer? prior wins that count for this roll
 ---@return roll[] winners Certain winners, best first
 ---@return roll[] tied Players tied for the remaining items (empty if no draw)
-function Core.ErmittleGewinner(rolls, count, items, isToken)
+---@return roll[] ranking All rolls, best first
+function Core.DecideRolls(rolls, count, winsOf)
     local ranked = {}
     for i, roll in ipairs(rolls) do
         ranked[i] = {
             roll = roll,
             tier = Core.ROLL_TIERS[roll.rollArt],
             main = roll.player.isMain and 1 or 0,
-            wins = Core.GetCountWins(roll.player.guid, roll.rollArt, items, isToken),
+            wins = winsOf(roll) or 0,
         }
     end
 
@@ -146,17 +145,66 @@ function Core.ErmittleGewinner(rolls, count, items, isToken)
     end
     table.sort(ranked, function(a, b) return compare(a, b) < 0 end)
 
-    local winners, tied = {}, {}
+    local winners, tied, ranking = {}, {}, {}
     local cutoff, following = ranked[count], ranked[count + 1]
     local isDraw = cutoff and following and compare(cutoff, following) == 0
     for i, entry in ipairs(ranked) do
+        ranking[i] = entry.roll
         if isDraw and compare(entry, cutoff) == 0 then
             table.insert(tied, entry.roll)
         elseif i <= count then
             table.insert(winners, entry.roll)
         end
     end
+    return winners, tied, ranking
+end
+
+---Determine the winners of a roll, see DecideRolls.
+---When isToken is set, only counts wins from the same category (separate pools).
+---@param rolls roll[]
+---@param count integer Number of items to award
+---@param items itemDict All items (for win-count lookup)
+---@param isToken boolean? Token filter for win counting (nil=count all)
+---@return roll[] winners Certain winners, best first
+---@return roll[] tied Players tied for the remaining items (empty if no draw)
+function Core.ErmittleGewinner(rolls, count, items, isToken)
+    local winners, tied = Core.DecideRolls(rolls, count, function(roll)
+        return Core.GetCountWins(roll.player.guid, roll.rollArt, items, isToken)
+    end)
     return winners, tied
+end
+
+---Give a won item to another player. They get their own roll for this item, or
+---none if they did not roll: the roll of the previous winner is not theirs.
+---@param winner roll entry in item.gewinner, changed in place
+---@param player player
+---@param rolls roll[]?
+function Core.ReassignWinner(winner, player, rolls)
+    winner.player, winner.traded = player, nil
+    winner.roll, winner.wins = 0, nil
+    for _, roll in ipairs(rolls or {}) do
+        if roll.player.guid == player.guid then
+            winner.roll, winner.rollArt, winner.wins = roll.roll, roll.rollArt, roll.wins
+            return
+        end
+    end
+end
+
+---Pending items a player has not chosen anything for.
+---@param lootPool lootPool
+---@param items itemDict
+---@param playerGuid string
+---@param rolledItem string? item the player has already rolled for
+---@return string[] itemLinks
+function Core.FindUndecided(lootPool, items, playerGuid, rolledItem)
+    local undecided = {}
+    for itemLink, entry in pairs(lootPool) do
+        if items[itemLink] and itemLink ~= rolledItem and not entry.preSelections[playerGuid] then
+            table.insert(undecided, itemLink)
+        end
+    end
+    table.sort(undecided)
+    return undecided
 end
 
 ---Check if a player has already rolled for the current item
@@ -280,6 +328,35 @@ function Core.PackNames(names, maxLength)
             if current then table.insert(messages, current) end
             current = name
         end
+    end
+    if current then table.insert(messages, current) end
+    return messages
+end
+
+local TIER_LABELS = { mainspec = "MS", offspec = "OS", transmog = "TMog" }
+
+---Rolls as short chat text, e.g. "MS: Anna 95, Bob 60 · OS: Cleo 44". Each further
+---message starts with its tier again.
+---@param rolls roll[]
+---@param maxLength integer bytes per message
+---@return string[]
+function Core.PackRolls(rolls, maxLength)
+    local sorted = {}
+    for i, roll in ipairs(rolls) do sorted[i] = roll end
+    table.sort(sorted, Core.SortRolls)
+
+    local messages, current, tier = {}, nil, nil
+    for _, roll in ipairs(sorted) do
+        local text = roll.player.name .. " " .. roll.roll
+        local withTier = TIER_LABELS[roll.rollArt] .. ": " .. text
+        local addition = roll.rollArt == tier and ", " .. text or " · " .. withTier
+        if current and #current + #addition <= maxLength then
+            current = current .. addition
+        else
+            if current then table.insert(messages, current) end
+            current = withTier
+        end
+        tier = roll.rollArt
     end
     if current then table.insert(messages, current) end
     return messages

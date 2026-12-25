@@ -279,6 +279,21 @@ test("mixed items counted correctly per filter", function()
 end)
 
 
+-- ===================== DecideRolls =====================
+print("\n=== DecideRolls ===")
+
+test("the ranking puts fewer wins before a higher roll", function()
+    local lucky, waiting = makePlayer("Lucky", "guid-L"), makePlayer("Waiting", "guid-W")
+    local rolls = { makeRoll(lucky, 95, "mainspec"), makeRoll(waiting, 60, "mainspec") }
+    local wins = { ["guid-L"] = 2 }
+    local winners, tied, ranking = Core.DecideRolls(rolls, 1, function(roll) return wins[roll.player.guid] end)
+    assertEqual(winners[1].player.name, "Waiting")
+    assertEqual(ranking[1].player.name, "Waiting")
+    assertEqual(ranking[2].player.name, "Lucky")
+    assertEqual(#tied, 0)
+    assertEqual(rolls[1].player.name, "Lucky")
+end)
+
 -- ===================== ErmittleGewinner =====================
 print("\n=== ErmittleGewinner ===")
 

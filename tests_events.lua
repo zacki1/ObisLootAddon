@@ -111,7 +111,11 @@ for _, file in ipairs({ "Events.lua", "TradeAssistant.lua", "Sync.lua", "LootMan
 local noop = function() end
 A.UpdateBossPanel, A.UpdateLootPopup, A.UpdateRollDisplay, A.ResetPanelDismissed = noop, noop, noop, noop
 A.HidePanelForFight, A.RestorePanelAfterFight, A.UpdatePreSelection = noop, noop, noop
-A.RefreshCandidates = noop
+A.RefreshCandidates, A.RefreshSettings, A.RefreshRollDisplay = noop, noop, noop
+function A:IsPanelKeptClosed() return world.panelClosed end
+function A:ShowNotice(text) table.insert(world.notices, text) end
+function A:ToggleSettings() world.settings = true end
+function A:ShowBossPanel() world.panel = true end
 function A:IsSetItem() return world.isToken, world.isToken and "Set" or nil end
 
 -- ===================== Test framework =====================
@@ -127,7 +131,7 @@ local function reset()
             Ymir = "Player-1-0000000C", ["Zäcki"] = "Player-1-0000000D",
         },
         uncached = {}, bag = {}, tradeSlots = {},
-        rolled = {}, time = 1000, classes = {}, far = {}, inspected = {}, gear = {}, tooltip = {},
+        notices = {}, rolled = {}, time = 1000, classes = {}, far = {}, inspected = {}, gear = {}, tooltip = {},
     }
     ObisLootAddonDB = { MainRoster = {} }
     ObisLootCharDB = { isLootMaster = false, tokenHandling = false, autoPass = false, Ids = {}, History = {} }
@@ -687,6 +691,109 @@ test("a winner opening the trade gets the items of the loot master", function()
     eq(world.tradeSlots[1], link(1))
     A:UI_INFO_MESSAGE(nil, 0, ERR_TRADE_COMPLETE)
     eq(A:IsTraded(link(1), world.guids.Xara), true)
+end)
+
+-- ===================== Winner changes =====================
+print("\n=== Winner changes ===")
+
+test("a new winner gets their own roll, or none", function()
+    drop(link(1)); A:StartLootRoll(link(1))
+    roll("Xara", 90); roll("Ymir", 40)
+    A:StopCurrentRoll()
+    local item = A.currentId.items[link(1)]
+    local win = item.gewinner[1]
+    A:MarkAsTraded(link(1), world.guids.Xara, win)
+    A:ChangeWinner(link(1), win, A:GetPlayer(world.guids.Ymir))
+    eq(win.player.name, "Ymir"); eq(win.roll, 40)
+    eq(A:IsTraded(link(1), world.guids.Ymir, win), false)
+    A:ChangeWinner(link(1), win, A:GetPlayer(world.guids["Zäcki"]))
+    eq(win.roll, 0, "did not roll")
+    eq(item.rolls[1].player.name, "Xara", "recorded rolls stay"); eq(item.rolls[1].roll, 90)
+    A:ChangeWinner(link(1), win, A:GetPlayer(world.guids.Xara))
+    eq(win.roll, 90); eq(A:IsTraded(link(1), world.guids.Xara, win), false, "not handed over again")
+end)
+
+test("a removed winner frees the item for everyone", function()
+    drop(link(1)); A:StartLootRoll(link(1)); roll("Xara", 90); A:StopCurrentRoll()
+    sent = {}
+    A:ChangeWinner(link(1), A.currentId.items[link(1)].gewinner[1], nil)
+    eq(#A.currentId.items[link(1)].gewinner, 0)
+    eq(sent[1].type, "WINNERS"); eq(#sent[1].gewinner, 0)
+end)
+
+test("posting the rolls groups them by tier in few messages", function()
+    local item = { count = 1, gewinner = {}, rolls = { winner("Xara", 60), winner("Ymir", 95), winner("Zäcki", 44) } }
+    item.rolls[3].rollArt = "offspec"
+    A.currentId.items[link(1)] = item
+    A:PrintListInChat(link(1))
+    eq(#chat, 1); eq(chat[1], "Würfe für " .. link(1) .. ": MS: Ymir 95, Xara 60 · OS: Zäcki 44")
+    for i = 1, 40 do item.rolls[i] = winner("Xara", i) end
+    chat = {}
+    A:PrintListInChat(link(1))
+    eq(#chat <= 4, true, #chat .. " messages")
+    for _, message in ipairs(chat) do eq(#message <= 255, true, "message fits") end
+    eq(chat[3]:sub(1, 4), "MS: ")
+end)
+
+-- ===================== Notices and commands =====================
+print("\n=== Notices and commands ===")
+
+test("winning is announced once and names who has the item", function()
+    drop(link(1))
+    local function won() return { raidId = "W", itemLink = link(1), count = 1, gewinner = { winner("Me") }, closed = true } end
+    A:HandleWinnersSync(won(), "Xara-Home")
+    eq(#world.notices, 1); eq(world.notices[1]:find("Xara", 1, true) ~= nil, true)
+    A:HandleWinnersSync(won(), "Xara-Home")
+    eq(#world.notices, 1, "repeated message")
+    local traded = won(); traded.traded = { [world.guids.Me] = "x" }
+    A:HandleWinnersSync(traded, "Xara-Home")
+    eq(#world.notices, 1, "handed over")
+end)
+
+test("a roll is only announced if the player would miss it", function()
+    local start = { raidId = "W", itemLink = link(1), bossName = "Boss", difficulty = 15 }
+    drop(link(1))
+    A:HandleRollStart(start); eq(#world.notices, 0, "panel is open")
+    world.panelClosed = true
+    A:HandleRollStart(start); eq(#world.notices, 1)
+    A.lootPool[link(1)].preSelections[world.guids.Me] = "pass"
+    A:HandleRollStart(start); eq(#world.notices, 1, "already chosen")
+end)
+
+test("passing the rest keeps earlier choices", function()
+    drop(link(1)); drop(link(2)); drop(link(3))
+    A:SetPreSelection(link(1), "mainspec")
+    A:PassRemaining()
+    eq(A.lootPool[link(1)].preSelections[world.guids.Me], "mainspec")
+    eq(A.lootPool[link(2)].preSelections[world.guids.Me], "pass")
+    eq(A.lootPool[link(3)].preSelections[world.guids.Me], "pass")
+end)
+
+test("members can change auto-pass but not manager settings", function()
+    world.raid[1].rank = 0
+    slash("autopass"); eq(ObisLootCharDB.autoPass, true)
+    slash("autopass"); eq(ObisLootCharDB.autoPass, false)
+    slash("lootmaster"); eq(ObisLootCharDB.isLootMaster, false)
+    slash("config"); eq(world.settings, true)
+    A.remoteRoll = link(1); slash("roll"); eq(world.panel, true)
+end)
+
+test("a loot master without assist can step down", function()
+    world.raid[1].rank = 0
+    ObisLootCharDB.isLootMaster = true
+    slash("lootmaster")
+    eq(ObisLootCharDB.isLootMaster, false)
+    eq(sent[1] and sent[1].type, "LOOT_MASTER"); eq(sent[1].active, false)
+end)
+
+test("help lists only the commands a player can use", function()
+    local lines, print_ = {}, A.Print
+    A.Print = function(_, text) table.insert(lines, text) end
+    world.raid[1].rank = 0; slash("help"); local member = table.concat(lines, "|")
+    lines = {}; world.raid[1].rank = 2; slash("unknown"); local manager = table.concat(lines, "|")
+    A.Print = print_
+    eq(member:find("/ola autopass", 1, true) ~= nil, true); eq(member:find("/ola stop", 1, true), nil)
+    eq(manager:find("/ola stop", 1, true) ~= nil, true)
 end)
 
 -- ===================== Debug mode =====================

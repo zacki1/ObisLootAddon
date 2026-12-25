@@ -38,7 +38,7 @@ TIMERS={}
 C_Timer={After=function(_,f) table.insert(TIMERS,f) end,NewTicker=function() return {Cancel=function()end} end}
 local L="libs/Ace3/"
 dofile(L.."LibStub/LibStub.lua"); dofile(L.."AceGUI-3.0/AceGUI-3.0.lua")
-for _,w in ipairs{"AceGUIContainer-Frame","AceGUIContainer-ScrollFrame","AceGUIContainer-SimpleGroup","AceGUIWidget-Label","AceGUIWidget-InteractiveLabel","AceGUIWidget-Button","AceGUIWidget-Heading","AceGUIWidget-DropDown-Items","AceGUIWidget-DropDown"} do dofile(L.."AceGUI-3.0/widgets/"..w..".lua") end
+for _,w in ipairs{"AceGUIContainer-Frame","AceGUIContainer-ScrollFrame","AceGUIContainer-SimpleGroup","AceGUIWidget-Label","AceGUIWidget-InteractiveLabel","AceGUIWidget-Button","AceGUIWidget-Heading","AceGUIWidget-DropDown-Items","AceGUIWidget-DropDown","AceGUIWidget-CheckBox"} do dofile(L.."AceGUI-3.0/widgets/"..w..".lua") end
 RAID_CLASS_COLORS=setmetatable({},{__index=function() return {WrapTextInColorCode=function(_,n) return "|cffffffff"..n.."|r" end} end})
 Item={CreateFromItemLink=function() return {GetItemIcon=function() return 1 end} end}
 UnitGUID=function() return "Player-1-00000001" end; UnitName=function() return "Me" end; GetRealmName=function() return "R" end
@@ -51,7 +51,7 @@ A.GetCandidates=function() return CANDIDATES or {} end
 A.GetReminderNames=function() return REMIND or {} end
 A.GetWins=function() return WINS or 0 end; A.IsCountdownRunning=function() return false end; A.GetNextItem=function() return NEXT end
 A.IsRolling=function(self) local d=self.currentItem and self.currentId.items[self.currentItem]; return self.currentItem~=nil and not (d and d.drawCandidates) end
-A.Core=dofile("Core.lua"); loadfile("player.lua")("x",{}) ; dofile("UIHelpers.lua"); dofile("BossLootPanel.lua")
+A.Core=dofile("Core.lua"); loadfile("player.lua")("x",{}) ; dofile("UIHelpers.lua"); dofile("BossLootPanel.lua"); dofile("SettingsGUI.lua")
 function A:GetMemberListOfCurrentId()
   local list,order={}, {}
   for guid,p in pairs(self.currentId.roster) do list[guid]=self:GetPlayer(guid,p):GetColoredName(); order[#order+1]=guid end
@@ -211,6 +211,89 @@ test("a running roll names who is missing and blocks other rolls", function()
     assert(all:find("Im Chat erinnern", 1, true), "reminder")
     assert(all:find("2 möglich", 1, true), "count in the pending row")
     assert(disabled["Roll"] == true, "other rolls are blocked")
+end)
+
+test("an open dropdown delays the rebuild until it is closed", function()
+    MANAGER = true
+    local AceGUI = LibStub("AceGUI-3.0")
+    local create, dropdown = AceGUI.Create, nil
+    A.currentItem = A.currentId.dropOrder[1]
+    AceGUI.Create = function(self, kind) local w = create(self, kind); if kind == "Dropdown" then dropdown = w end; return w end
+    rebuild()
+    AceGUI.Create = create
+    assert(dropdown, "winner dropdown exists")
+    local releases = 0
+    local release = AceGUI.Release
+    AceGUI.Release = function(self, w) releases = releases + 1; return release(self, w) end
+    dropdown:Fire("OnOpened")
+    A:UpdateBossPanel(); flush()
+    assert(releases == 0, "kept while open")
+    dropdown:Fire("OnClosed"); flush()
+    AceGUI.Release = release
+    assert(releases > 0, "rebuilt after closing")
+    A.currentItem = nil
+end)
+
+test("the roll list marks who is ahead", function()
+    MANAGER = true
+    local link = A.currentId.dropOrder[1]
+    local item = A.currentId.items[link]
+    local winners, rolls, getWins = item.gewinner, item.rolls, A.GetWins
+    item.gewinner = {}
+    item.rolls = { { player = A:GetPlayer(g(1)), roll = 95, rollArt = "mainspec" }, { player = A:GetPlayer(g(2)), roll = 60, rollArt = "mainspec" } }
+    A.GetWins = function(_, roll) return roll.roll == 95 and 2 or 0 end
+    A.currentItem = link
+    local AceGUI = LibStub("AceGUI-3.0")
+    local create, labels = AceGUI.Create, {}
+    AceGUI.Create = function(self, kind) local w = create(self, kind); if kind == "Label" then labels[#labels + 1] = w end; return w end
+    rebuild()
+    AceGUI.Create = create
+    local order = {}
+    for _, label in ipairs(labels) do
+        local text = label.label:GetText()
+        if type(text) == "string" and text:find("MS %d") then order[#order + 1] = text end
+    end
+    item.gewinner, item.rolls, A.GetWins, A.currentItem = winners, rolls, getWins, nil
+    rebuild()
+    assert(order[1]:find("MS 60", 1, true) and order[1]:find("führt", 1, true), order[1])
+    assert(order[2]:find("MS 95", 1, true) and not order[2]:find("führt", 1, true), order[2])
+end)
+
+test("the pass button counts down with each choice", function()
+    MANAGER = false
+    local a, b = A.currentId.dropOrder[1], A.currentId.dropOrder[2]
+    for _, link in ipairs({ a, b }) do A.lootPool[link] = { rollIDs = {}, count = 1, preSelections = {} } end
+    local AceGUI = LibStub("AceGUI-3.0")
+    local create, buttons = AceGUI.Create, {}
+    AceGUI.Create = function(self, kind) local w = create(self, kind); if kind == "Button" then buttons[#buttons + 1] = w end; return w end
+    rebuild()
+    AceGUI.Create = create
+    local pass = buttons[1]
+    local before = pass.text:GetText()
+    A.lootPool[a].preSelections[UnitGUID("player")] = "mainspec"
+    A:UpdatePreSelection(a)
+    local after = pass.text:GetText()
+    A.lootPool[a], A.lootPool[b] = nil, nil
+    rebuild()
+    assert(before == "Rest passen (2)" and after == "Rest passen (1)", tostring(before) .. " / " .. tostring(after))
+    assert(#REPORTED == 0, tostring(REPORTED[1]))
+end)
+
+test("settings show the saved state and lock manager options", function()
+    MANAGER = false
+    ObisLootCharDB.autoPass = true
+    local AceGUI = LibStub("AceGUI-3.0")
+    local create, boxes = AceGUI.Create, {}
+    AceGUI.Create = function(self, kind) local w = create(self, kind); if kind == "CheckBox" then boxes[#boxes + 1] = w end; return w end
+    A:ToggleSettings()
+    AceGUI.Create = create
+    assert(boxes[1].disabled and boxes[2].disabled and not boxes[3].disabled, "locked for members")
+    assert(boxes[3]:GetValue() == true, "saved value")
+    ObisLootCharDB.autoPass = false
+    A:RefreshSettings()
+    assert(boxes[3]:GetValue() == false, "follows changes")
+    A:ToggleSettings()
+    A:RefreshSettings()  -- closed: must not touch released widgets
 end)
 
 test("reopening the panel adds no hooks or frames", function()

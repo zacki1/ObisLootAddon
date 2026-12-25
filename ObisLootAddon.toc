@@ -37,3 +37,4 @@ DebugMode.lua
 UIHelpers.lua
 BossLootPanel.lua
 MainRosterGUI.lua
+SettingsGUI.lua

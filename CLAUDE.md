@@ -38,6 +38,7 @@ The most important architectural rule: **Core.lua contains only pure logic with 
 - **GearInspector.lua** — Inspect queue for raid members' gear; estimates who could use an item (class, item level, upgrade track).
 - **TokenManager.lua** — Set token detection via tooltip scanning; counts equipped set pieces from the inspected gear.
 - **TradeAssistant.lua** — Trade window automation for handing out won items.
+- **SettingsGUI.lua** — Settings window (loot master, token handling, auto-pass).
 - **DebugMode.lua** — Simulates boss drops and draws for in-game testing.
 - **gui.lua / liverolls.lua / LootPopup.lua / MainRosterGUI.lua** — AceGUI UI windows.
 - **tests.lua** — 51 unit tests covering Core.lua and player.lua logic. Runs standalone.

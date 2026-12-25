@@ -107,7 +107,9 @@ local miniButton = LibStub("LibDataBroker-1.1"):NewDataObject("ObisLootAddon", {
     text = "Obis Loot Addon",
     icon = "Interface\\AddOns\\ObisLootAddon\\minimap.tga",
     OnClick = function(self, btn)
-        if btn == "LeftButton" then
+        if btn == "LeftButton" and IsShiftKeyDown() then
+            ObisLootAddon:ToggleSettings()
+        elseif btn == "LeftButton" then
             ObisLootAddon:ToggleMainFrame()
         elseif btn == "RightButton" then
             ObisLootAddon:ToggleRosterMainFrame()
@@ -118,6 +120,7 @@ local miniButton = LibStub("LibDataBroker-1.1"):NewDataObject("ObisLootAddon", {
         -- One call per line: the tooltip does not get wide enough for line breaks
         tooltip:AddLine("ObisLootAddon")
         tooltip:AddLine("Linksklick: Loot anzeigen", 1, 1, 1)
+        tooltip:AddLine("Umschalt-Linksklick: Einstellungen", 1, 1, 1)
         tooltip:AddLine("Rechtsklick: Mains und Twinks", 1, 1, 1)
     end,
 })

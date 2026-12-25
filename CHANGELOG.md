@@ -25,6 +25,10 @@
 - **Roll starten** - Saved choices are now rolled for items without a winner too
 - **/ola stop** - No longer fails when no roll is running
 - **Set tokens** - Set pieces are counted for all pending tokens, not only the last one
+- **Changed winners** - A new winner shows their own roll, or none if they did not roll, instead of the roll of the previous winner. The recorded rolls stay unchanged
+- **Open dropdowns** - No longer close when a roll or sync message arrives
+- **Auto-pass prompt** - Asks again in the next raid if it was declined
+- **/ola roll** - Opens the panel if it is closed, and also works for raid members
 - **Winner rows** - Raid members no longer see the winning roll twice, but whether the item was handed over
 
 ### Changed
@@ -36,6 +40,14 @@
 - **Roll announcement** - Tells players without the addon how to roll for MS, OS and TMog
 - **Next item** - One button ends the roll and starts the next item
 - **Countdown** - Announces the last 10 seconds in raid chat and then ends the roll
+- **Ranking** - The roll list is sorted by what decides the roll, including earlier wins, and marks who is ahead or tied
+- **Remove winner** - The winner dropdown can take an item back, so it can be rolled or assigned again
+- **Settings** - New window for loot master mode, set tokens and auto-pass. Open it in the loot panel, with a shift click on the minimap button or `/ola config`
+- **Commands** - `/ola` lists all commands, `/ola autopass` is new, and the loot master can use the manager commands without assist
+- **Notices** - Raid members get a message with a sound when they win an item, and when a roll starts while they closed the panel
+- **Posting rolls** - All rolls for an item are sent in one or two raid messages instead of one per roll
+- **Rest passen** - One button passes on all items without a choice
+- **Item links** - Compare with the equipped item, can be tried on with ctrl click and linked in chat with shift click
 - **Roll list** - Shows earlier wins, which decide before the roll value, and names players who rolled with a wrong range
 - **Trades** - If a winner opens the trade with the loot master, their items are placed automatically
 - **Late joiners** - Players who joined the raid after an item dropped cannot receive it. They no longer count as candidates, and their rolls are listed separately instead of winning

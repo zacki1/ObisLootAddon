@@ -109,6 +109,45 @@ function ObisLootAddon:SetPreSelection(itemLink, selection)
     self:UpdatePreSelection(itemLink)
 end
 
+---Pass on every pending item the local player has not chosen anything for.
+function ObisLootAddon:PassRemaining()
+    local undecided = Core.FindUndecided(self.lootPool, self.currentId.items, UnitGUID("player"), self.rolledItem)
+    for _, itemLink in ipairs(undecided) do self:SetPreSelection(itemLink, "pass") end
+end
+
+---Give a won item to another player, or take it back so it can be rolled again.
+---@param itemLink string
+---@param winner roll entry in item.gewinner
+---@param player player? nil removes the winner
+function ObisLootAddon:ChangeWinner(itemLink, winner, player)
+    local itemData = self.currentId.items[itemLink]
+    if not itemData then return end
+    local previousGuid = winner.player.guid
+    if player and player.guid == previousGuid then return end
+
+    if player then
+        Core.ReassignWinner(winner, player, itemData.rolls)
+    else
+        for i, other in ipairs(itemData.gewinner) do
+            if other == winner then
+                table.remove(itemData.gewinner, i)
+                break
+            end
+        end
+    end
+
+    -- Otherwise the item counts as handed over if the player wins it again
+    local stillWinner = false
+    for _, other in ipairs(itemData.gewinner) do
+        stillWinner = stillWinner or other.player.guid == previousGuid
+    end
+    if itemData.traded and not stillWinner then itemData.traded[previousGuid] = nil end
+
+    self:SaveId()
+    self:BroadcastWinners(itemLink)
+    self:UpdateBossPanel(true)
+end
+
 ---Execute auto-roll for the local player based on their pre-selection.
 ---Called when ROLL_START is received or when loot master starts a roll locally.
 ---@param itemLink string
