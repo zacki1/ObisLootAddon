@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [3.2.0] - 2026-12-25
 
 ### Fixed
 - **Memory leak** - An error while building the loot panel left it empty and leaked all its frames on every update, until the game could run out of memory. Broken rows now show a placeholder and the panel keeps working

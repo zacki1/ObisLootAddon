@@ -2,7 +2,7 @@
 ## Title: ObisLootAddon
 ## Notes: Für mehr Überblick beim Loot verteilen
 ## Author: zacki
-## Version: 3.1.1
+## Version: 3.2.0
 ## X-Curse-Project-ID: 999999
 ## SavedVariables: ObisLootAddonDB
 ## SavedVariablesPerCharacter: ObisLootCharDB
